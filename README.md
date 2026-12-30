@@ -73,7 +73,7 @@ The app was built and tested on Windows only.
 
 ## How this was built
 
-I built this project with an AI coding assistant, Claude Code. I set the direction, made the product decisions and tried the app as it grew; the AI wrote most of the code and the tests. The project is also my way of showing how I work with AI tools.
+I started this project because I am curious about simulation engines and about racing. I built it with an AI coding assistant, Claude Code. I set the direction, made the product decisions and tried the app as it grew; the AI wrote most of the code and the tests. The project is also my way of showing how I work with AI tools.
 
 ## Under the hood
 
