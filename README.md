@@ -149,6 +149,14 @@ cd apps/web && npx tsc --noEmit
 
 ---
 
+## How This Was Built
+
+I built this project with an AI coding assistant, Claude Code. I set the direction, made the product decisions and tried the app as it grew; the AI wrote most of the code and the tests. The project is also my way of showing how I work with AI tools.
+
+The simulator was checked against real races that were not used to choose its settings. The results are below, including where it falls short.
+
+---
+
 ## Measured Accuracy
 
 **Blind test of the continuation simulator** (37 races of 2025–2026; the engine sees only laps up to the start point, that weekend's qualifying and earlier races). Mean finishing-position error, lower is better:
