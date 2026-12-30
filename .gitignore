@@ -14,6 +14,7 @@ build/
 .env
 .env.local
 data/ai_settings.json
+CLAUDE.local.md
 
 # Data & caches
 .cache/

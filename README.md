@@ -57,7 +57,7 @@ It supports both **English (`EN`)** and **Turkish (`TR`)** across the entire web
 - **Key-Point Dataset Router:** Fetches exact verified facts from race calibrations, battle DNA, weather radar, destructors ledger, and season standings in a single grounded prompt (`tools=None` for matched intents) to prevent tool-calling loops on local GGUF models (verified live with `unsloth/gemma-4-12b-it-GGUF`).
 - **Race Summary Facts and Game Mode Safety:** Open questions ("why did Ferrari lose?") are answered from the real result, stops and laps led. While a game runs, the engineer only knows the laps driven so far.
 - **Dynamic AI Suggestions:** Context-aware quick-prompt chips generated dynamically by your local AI based on the active race, selected drivers, weather, tab, and conversation history (`POST /api/v1/ai/suggestions`).
-- **English-First Token-Efficient Pipeline & Language Guard:** Internal prompts are sent in compact English to minimize token usage and improve local-model accuracy, then automatically translated to Turkish when `TR` mode is active. A built-in CJK/foreign-script guard detects stray Chinese, Japanese, Korean, Cyrillic, or Arabic output and translates or safely falls back to the target language.
+- **Answers in Your Language:** The model writes directly in the selected language (`TR` or `EN`). A language guard checks each answer; text in the wrong language or script is translated, and if that fails the app's own computed answer is shown.
 - **1-Click Unsloth LoRA Dataset Export:** Download a ChatML `.jsonl` training file generated directly from your local telemetry and calibrations (`/api/v1/ai/export-unsloth-dataset`).
 
 ### 9. Race Story (`STORY`)

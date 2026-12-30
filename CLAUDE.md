@@ -1,6 +1,6 @@
 # F1 Strategy Sim
 
-Speak Turkish with the user. Everything written in the repository is in English: documents, file names, comments, script messages. The app itself stays bilingual (TR/EN).
+Everything written in the repository is in English: documents, file names, comments, script messages. The app itself stays bilingual (TR/EN).
 F1 telemetry replay, strategy simulation and a local AI race engineer.
 
 ## Layout
@@ -25,10 +25,8 @@ cd apps/web; npx tsc --noEmit
 While `next dev` runs, do not delete the `.next` folder and do not run `npm run build`.
 
 ## Status (2026-12-31)
-The project is installed and running on this Windows machine. Its former name is ApexPulse F1; the browser storage keys (`apexpulse_*`) keep the old name so that no user data is lost.
-Backup: `Desktop\Apex_yedek.zip` (the first version, recovered from 22 December; it contains none of the later fixes).
-
-Downloaded races: 2022 Hungary, 2026 Australia, 2026 Abu Dhabi. Season tables (2022–2026) are in `data/catalog/`.
+The former name is ApexPulse F1; the browser storage keys (`apexpulse_*`) keep the old name so that no user data is lost.
+Season tables (2022–2026) are in `data/catalog/`.
 
 ### Simulation engine (`packages/sim-engine`)
 - `simulator.py` (what-if), `monte_carlo.py` (what-if odds), `optimizer.py`, `continuation.py` (Continue Sim), `game.py` (Game Mode)
@@ -89,8 +87,6 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 
 ## Next up
 1. When races of a new season arrive, test the engine with `scripts/measure_engine.py` without touching its settings
-
-Git: private repository `Scubulls/f1-strategy-sim`. Every push needs the user's approval.
 
 ## Rules
 - Do not delete files or folders and do not `git push` without the user's approval
