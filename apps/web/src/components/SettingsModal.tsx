@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
+import { DataSources } from "@/components/DataCredits";
 import { f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useRaceStore } from "@/store/useRaceStore";
@@ -139,7 +140,7 @@ export const SettingsModal = memo(function SettingsModal() {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-[#131722] border border-white/15 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-lg rounded-2xl bg-[#131722] border border-white/15 shadow-2xl overflow-hidden max-h-full flex flex-col">
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -169,7 +170,7 @@ export const SettingsModal = memo(function SettingsModal() {
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4">
+        <div className="p-5 space-y-4 min-h-0 overflow-y-auto">
           {/* Provider selector */}
           <div className="grid grid-cols-3 gap-2">
             {[
@@ -310,6 +311,8 @@ export const SettingsModal = memo(function SettingsModal() {
               <Download className="w-3.5 h-3.5" /> {pick(".jsonl İndir", "Download .jsonl")}
             </a>
           </div>
+
+          <DataSources />
         </div>
 
         {/* Footer */}

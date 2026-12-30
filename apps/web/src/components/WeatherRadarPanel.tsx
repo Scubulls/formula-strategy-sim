@@ -17,6 +17,7 @@ import {
   Wind,
 } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { SourceCredit } from "@/components/DataCredits";
 import { compoundLetter, f1Api } from "@/lib/api";
 import { compassDir, formatDateLocalized, useI18n } from "@/lib/i18n";
 import type {
@@ -530,6 +531,12 @@ export const WeatherRadarPanel = memo(function WeatherRadarPanel({
             </span>
           </div>
         </div>
+
+        {radar?.is_live_archive && (
+          <div className="px-2.5 py-1 border-t border-white/[0.06]">
+            <SourceCredit source="openmeteo" note={pick("ızgara yumuşatıldı", "grid smoothed")} />
+          </div>
+        )}
 
         {/* Hourly scrubbing pills */}
         {radar && radar.frames.length > 0 && (

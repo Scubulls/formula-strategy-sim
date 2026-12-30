@@ -12,6 +12,7 @@ import {
   Wind,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { SourceCredit } from "@/components/DataCredits";
 import { compoundColor, compoundLetter, f1Api, formatLapTime, formatSectorTime } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { openF1ErrorText, openF1Problem, type OpenF1Problem } from "@/lib/openf1Error";
@@ -164,6 +165,7 @@ export function LiveOpenF1View() {
                 "Rate-limit protected real-time OpenF1 SSE stream • FIA Mini-Sectors, Interval, Speed Trap & Team Radio"
               )}
             </p>
+            <SourceCredit source="openf1" />
           </div>
         </div>
 

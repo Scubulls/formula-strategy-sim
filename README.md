@@ -186,6 +186,7 @@ F1 Strategy Sim is made possible by the following public datasets, open APIs, sc
 
 - **Code License:** [MIT License](LICENSE)
 - **Third-Party Licenses & Attribution Details:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+- **Trademark Notice:** [TRADEMARKS.md](TRADEMARKS.md)
 - **Contributing Guide:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Architecture & Data Schema:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) • [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md)
 

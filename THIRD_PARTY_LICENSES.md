@@ -13,8 +13,22 @@ F1 Strategy Sim relies exclusively on public, documented open-source libraries a
 
 > **Important Note on Destructors' Championship Costs:** Default part unit costs and DNF-seeded damage entries are community-informed *estimates* provided strictly for analytical & interactive spreadsheet modeling. Users may edit every part price and incident quantity inside the app.
 
+The app shows these sources next to the weather radar and the live view, and all of them under Settings.
+
+A fine-tuning dataset exported from the app contains data from these sources, so their terms apply to it too: with OpenF1 data it may only be used non-commercially.
+
+## Fonts
+
+Both are downloaded from Google Fonts when the web app is built, and are not part of this repository.
+
+| Font | Copyright | License |
+| :--- | :--- | :--- |
+| [Chakra Petch](https://fonts.google.com/specimen/Chakra+Petch) | Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git) | SIL Open Font License 1.1 |
+| [JetBrains Mono](https://fonts.google.com/specimen/JetBrains+Mono) | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | SIL Open Font License 1.1 |
+
 ## Core Open-Source Frameworks
 
 - **Python Backend:** FastAPI, Uvicorn, Pydantic v2, DuckDB, Apache Arrow / PyArrow, Pandas, NumPy, SciPy, scikit-learn, httpx, openpyxl
 - **Web Frontend:** Next.js 15, React 19, TypeScript, Tailwind CSS, Zustand, Lucide Icons
+  - Next.js brings `sharp`, whose `libvips` binaries are under LGPL-3.0-or-later. They are installed from npm and are not part of this repository
 - **Local AI Runtime (Optional):** Ollama, LM Studio, llama.cpp, vLLM, or Unsloth Studio (OpenAI-compatible API)
