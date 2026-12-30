@@ -104,6 +104,34 @@ function flagSpeedMultiplier(flag: ContinuationFlagType): number {
   }
 }
 
+/**
+ * When each running car starts its first simulated lap. The simulation begins as the leader
+ * crosses the line; every other car first has to finish the lap it is on, which is measured.
+ */
+const joinCache = new WeakMap<ContinuationResponse, Map<string, number>>();
+
+function joinTimes(cont: ContinuationResponse): Map<string, number> {
+  let times = joinCache.get(cont);
+  if (!times) {
+    times = new Map(
+      (cont.lap_frames[0]?.drivers ?? [])
+        .filter((d) => !d.retired)
+        .map((d) => [d.driver, d.lap_start_sec])
+    );
+    joinCache.set(cont, times);
+  }
+  return times;
+}
+
+export function carsStillToJoin(cont: ContinuationResponse, t: number): Set<string> {
+  return new Set([...joinTimes(cont)].filter(([, start]) => t < start).map(([driver]) => driver));
+}
+
+/** From here on the simulation has every car, and measured positions are no longer needed. */
+export function allJoinedSec(cont: ContinuationResponse): number {
+  return Math.max(cont.handoff_time_sec, ...joinTimes(cont).values());
+}
+
 export interface ContinuationReplaySnapshot {
   samplesByDriver: Record<string, TelemetrySample>;
   trailsByDriver: Record<string, Array<{ x: number; y: number; throttle: number; brake: number }>>;

@@ -63,6 +63,7 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 - `lib/useTelemetryBuffer.ts`: replay buffer; the most recently requested moment wins, answers for an old race are dropped
 - `lib/liveFrame.ts`: the cars at the exact moment, outside React. The map draws from it on every frame and the speed dial about 30 times a second;
   all other panels follow through page state every 100 ms (`PANEL_INTERVAL_MS` in `page.tsx`). Do not put per-frame values back into page state
+- `lib/continuationReplay.ts`: the simulated cars. A car joins as it crosses the line; until then the map shows its measured position (`carsStillToJoin`, `lib/telemetrySample.ts`)
 - `lib/openf1Error.ts`: a sentence in both languages for each OpenF1 error code of the API. `components/ImportProgress.tsx`: import step, percentage and time left
 - `lib/urlState.ts`: race, tab, driver and lap in the address bar
 - `components/RaceStoryView.tsx` + `charts/`: Story. `charts/StrategyVerdict.tsx`: strategy verdict card
@@ -72,7 +73,6 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 ### Known gaps
 - In the opening laps the engine is no better than "everyone holds position"; it is weak in wet races
 - Continue Sim started at exactly lap 67 of Hungary 2022 brings the retired BOT back (7 similar cases in 80 races; `continuation.py`)
-- When a simulation takes over, cars that have not yet crossed the line are missing from the map until they do, up to about a lap (`continuationReplay.ts`)
 - What-if has no upper limit on tyre wear: a Soft plan without stops loses more than 900 seconds
 - Throttle, brake and gear are approximate at estimated positions; Battle compares only laps with real telemetry
 - OpenF1 closes free access while an F1 session is live. The app says so (HTTP 401/403 → `openf1_restricted`), but this was only tried with a simulated refusal, never during a real session

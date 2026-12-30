@@ -20,7 +20,7 @@ import { TopBroadcastBar } from "@/components/TopBroadcastBar";
 import { TrackMapCanvas } from "@/components/TrackMapCanvas";
 import { WeatherRadarPanel } from "@/components/WeatherRadarPanel";
 import { f1Api } from "@/lib/api";
-import { sampleContinuationAtTime } from "@/lib/continuationReplay";
+import { allJoinedSec, carsStillToJoin, sampleContinuationAtTime } from "@/lib/continuationReplay";
 import { addOrder } from "@/lib/gameMode";
 import { forgetGame, readSavedGame, saveGame } from "@/lib/gameSave";
 import {
@@ -35,11 +35,12 @@ import {
   type KnownState,
 } from "@/lib/gameSession";
 import { useI18n } from "@/lib/i18n";
-import { useLiveFrames, type LiveFrame, type TrailPoint } from "@/lib/liveFrame";
+import { useLiveFrames, type LiveFrame } from "@/lib/liveFrame";
 import { pitRejoin } from "@/lib/pitRejoin";
 import { buildLapStarts, buildSectorBests, raceLapAt } from "@/lib/raceTime";
 import { buildLapCrossings, runningOrder } from "@/lib/runningOrder";
 import { readUrlState, writeUrlState } from "@/lib/urlState";
+import { sampleTelemetryAt } from "@/lib/telemetrySample";
 import { useTelemetryBuffer } from "@/lib/useTelemetryBuffer";
 import { useRaceStore } from "@/store/useRaceStore";
 import type {
@@ -245,8 +246,16 @@ export default function HomePage() {
     const cont = contRef.current;
     if (cont && t > cont.handoff_time_sec) {
       const snap = sampleContinuationAtTime(cont, trackRef.current, t);
-      show({ samples: snap.samplesByDriver, trails: snap.trailsByDriver });
-      setPositionsPending(false);
+      // The rest of the field is still finishing its last measured lap
+      const waiting = carsStillToJoin(cont, t);
+      const loaded = waiting.size === 0 || telemetry.covers(t);
+      // While their window loads, they stay where they were last drawn
+      const measured = loaded ? sampleTelemetryAt(telemetry.samples, t, waiting) : live.current;
+      show({
+        samples: { ...measured.samples, ...snap.samplesByDriver },
+        trails: { ...measured.trails, ...snap.trailsByDriver },
+      });
+      setPositionsPending(!loaded);
       if (settled) {
         setContDriverStates(snap.driverStateMap);
         setContFlag(snap.activeFlag);
@@ -267,41 +276,7 @@ export default function HomePage() {
     }
     setPositionsPending(false);
 
-    const out: Record<string, TelemetrySample> = {};
-    const trails: Record<string, TrailPoint[]> = {};
-    for (const [drv, arr] of telemetry.samples.entries()) {
-      if (arr.length === 0) continue;
-      let lo = 0;
-      let hi = arr.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (arr[mid].session_time_sec <= t) lo = mid;
-        else hi = mid - 1;
-      }
-      const a = arr[lo];
-      const b = arr[Math.min(lo + 1, arr.length - 1)];
-      const dt = b.session_time_sec - a.session_time_sec;
-      const frac = dt > 1e-6 ? Math.min(1, Math.max(0, (t - a.session_time_sec) / dt)) : 0;
-
-      out[drv] = {
-        ...a,
-        session_time_sec: t,
-        norm_x: a.norm_x + (b.norm_x - a.norm_x) * frac,
-        norm_y: a.norm_y + (b.norm_y - a.norm_y) * frac,
-        speed: a.speed + (b.speed - a.speed) * frac,
-        rpm: a.rpm + (b.rpm - a.rpm) * frac,
-        throttle: a.throttle + (b.throttle - a.throttle) * frac,
-      };
-
-      const startIdx = Math.max(0, lo - 14);
-      trails[drv] = arr.slice(startIdx, lo + 1).map((pt) => ({
-        x: pt.norm_x,
-        y: pt.norm_y,
-        throttle: pt.throttle,
-        brake: pt.brake,
-      }));
-    }
-    show({ samples: out, trails });
+    show(sampleTelemetryAt(telemetry.samples, t));
   }, [telemetry, live]);
 
   const handleSeek = useCallback(
@@ -312,7 +287,7 @@ export default function HomePage() {
       setDisplayTimeSec(t);
       sampleAtTime(t);
       const cont = contRef.current;
-      if (cont && t > cont.handoff_time_sec) return;
+      if (cont && t > allJoinedSec(cont)) return;
       const ready = await telemetry.seek(t, chunkFor(useRaceStore.getState().playbackSpeed));
       // Playback may have moved on while the window was loading.
       if (ready) sampleAtTime(timeRef.current);
@@ -442,15 +417,14 @@ export default function HomePage() {
         if (now.raceId !== raceId || now.activeContinuation) return;
         handleStartContinuation(cont, saved.request);
         reachedRef.current = Math.max(cont.handoff_time_sec, saved.reachedSec);
-        timeRef.current = Math.min(saved.timeSec, reachedRef.current);
-        setDisplayTimeSec(timeRef.current);
-        sampleAtTime(timeRef.current);
         setIsPlaying(false);
+        // A seek also loads the measured cars that have not joined the simulation yet
+        void handleSeek(saved.timeSec);
       })
       // Kept in storage: the next reload tries again
       .catch(() => null)
       .finally(() => setResuming(false));
-  }, [urlReady, raceReady, raceId, handleStartContinuation, sampleAtTime, setIsPlaying]);
+  }, [urlReady, raceReady, raceId, handleStartContinuation, handleSeek, setIsPlaying]);
 
   useEffect(() => {
     if (!activeGame) return;
@@ -568,7 +542,7 @@ export default function HomePage() {
       }
       sampleAtTime(nextT, settled);
 
-      if (!cont || nextT <= cont.handoff_time_sec) {
+      if (!cont || nextT <= allJoinedSec(cont)) {
         telemetry.ensure(nextT, lookaheadFor(playbackSpeed), chunkFor(playbackSpeed));
       }
       if (inGame && nextT >= effectiveEnd) {
