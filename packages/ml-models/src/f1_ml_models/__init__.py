@@ -1,4 +1,4 @@
-"""F1 Strategy Sim machine learning models and reactive opponent policy."""
+"""Formula Strategy Sim machine learning models and reactive opponent policy."""
 
 from f1_ml_models.interfaces import (
     OvertakeProbabilityModel,

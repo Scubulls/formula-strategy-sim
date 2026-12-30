@@ -1,8 +1,8 @@
 {
-  "name": "f1-strategy-sim-web",
+  "name": "formula-strategy-sim-web",
   "version": "0.2.0",
   "private": true,
-  "description": "F1 Strategy Sim 60 FPS broadcast-grade telemetry, Battle Mode, Strategy Lab & AI Race Engineer UI.",
+  "description": "Formula Strategy Sim 60 FPS broadcast-grade telemetry, Battle Mode, Strategy Lab & AI Race Engineer UI.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

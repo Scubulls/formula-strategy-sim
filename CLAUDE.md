@@ -1,4 +1,4 @@
-# F1 Strategy Sim
+# Formula Strategy Sim
 
 Everything written in the repository is in English: documents, file names, comments, script messages. The app itself stays bilingual (TR/EN).
 F1 telemetry replay, strategy simulation and a local AI race engineer.
@@ -25,7 +25,7 @@ cd apps/web; npx tsc --noEmit
 While `next dev` runs, do not delete the `.next` folder and do not run `npm run build`.
 
 ## Status (2026-12-31)
-The former name is ApexPulse F1; the browser storage keys (`apexpulse_*`) keep the old name so that no user data is lost.
+The former names are ApexPulse F1 and F1 Strategy Sim; the browser storage keys (`apexpulse_*`) keep the old name so that no user data is lost.
 Season tables (2022–2026) are in `data/catalog/`.
 
 ### Simulation engine (`packages/sim-engine`)

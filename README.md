@@ -1,11 +1,11 @@
-# F1 Strategy Sim
+# Formula Strategy Sim
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
 ![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
-**F1 Strategy Sim** is an open-source, broadcast-grade **Formula 1 telemetry replay, real-weather radar, counterfactual strategy simulator, crash cost ledger, and fact-grounded local AI Race Engineer** platform.
+**Formula Strategy Sim** is an open-source, broadcast-grade **Formula 1 telemetry replay, real-weather radar, counterfactual strategy simulator, crash cost ledger, and fact-grounded local AI Race Engineer** platform.
 
 It supports both **English (`EN`)** and **Turkish (`TR`)** across the entire web UI and local AI engine, with a one-click `TR | EN` switcher in the top broadcast bar.
 
@@ -170,9 +170,9 @@ Bold means better beyond chance (95%). In the opening laps the engine is **not**
 
 ## Data Sources, APIs & Acknowledgements
 
-F1 Strategy Sim is made possible by the following public datasets, open APIs, scientific weather archives, and community projects. We gratefully acknowledge their maintainers and contributors:
+Formula Strategy Sim is made possible by the following public datasets, open APIs, scientific weather archives, and community projects. We gratefully acknowledge their maintainers and contributors:
 
-| Source / Project | How It Is Used in F1 Strategy Sim | License / Terms |
+| Source / Project | How It Is Used in Formula Strategy Sim | License / Terms |
 | :--- | :--- | :--- |
 | **[FastF1](https://github.com/theOehrly/Fast-F1)** | Historical timing, laps, stints, track geometry, corners, and high-frequency telemetry | MIT License |
 | **[OpenF1 API](https://openf1.org/)** | Live SSE timing tower, FIA mini-sectors, race control, playable team radio clips, and multi-circuit race ingestion | CC BY-NC-SA 4.0; non-commercial use only (`0.45s` pacing + `429` retry + TTL cache) |
@@ -190,4 +190,4 @@ F1 Strategy Sim is made possible by the following public datasets, open APIs, sc
 - **Contributing Guide:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Architecture & Data Schema:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) • [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md)
 
-> F1 Strategy Sim is an unofficial, independent open-source project and is not affiliated with Formula One Licensing B.V., the FIA, or any F1 team.
+> Formula Strategy Sim is an unofficial, independent open-source project and is not affiliated with Formula One Licensing B.V., the FIA, or any F1 team.

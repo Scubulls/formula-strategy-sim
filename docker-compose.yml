@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    container_name: f1-strategy-sim-api
+    container_name: formula-strategy-sim-api
     env_file:
       - .env.example
     ports:
@@ -18,7 +18,7 @@ services:
 
   ollama:
     image: ollama/ollama:latest
-    container_name: f1-strategy-sim-ollama
+    container_name: formula-strategy-sim-ollama
     profiles: ["local-ai"]
     ports:
       - "11434:11434"

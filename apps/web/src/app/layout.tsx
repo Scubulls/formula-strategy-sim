@@ -15,7 +15,7 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "F1 Strategy Sim — Telemetry, Replay & Strategy Lab",
+  title: "Formula Strategy Sim — Telemetry, Replay & Strategy Lab",
   description:
     "Broadcast-grade Formula 1 telemetry tracker, Battle Mode, counterfactual Monte Carlo race strategy simulator, ML validation, and AI Race Engineer.",
 };

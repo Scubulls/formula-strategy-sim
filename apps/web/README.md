@@ -1,6 +1,6 @@
-# F1 Strategy Sim — Web App
+# Formula Strategy Sim — Web App
 
-The interface of F1 Strategy Sim: Next.js 15, React 19, TypeScript, Tailwind CSS and zustand. Charts and the track map are drawn with plain SVG and Canvas.
+The interface of Formula Strategy Sim: Next.js 15, React 19, TypeScript, Tailwind CSS and zustand. Charts and the track map are drawn with plain SVG and Canvas.
 
 ## Run
 Start the API on port 8000 first (see the [main README](../../README.md)), then:

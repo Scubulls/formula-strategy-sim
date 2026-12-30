@@ -1,4 +1,4 @@
-"""F1 Strategy Sim data ingestion, multi-season catalog, OpenF1 live/ETL, storage & calibration."""
+"""Formula Strategy Sim data ingestion, multi-season catalog, OpenF1 live/ETL, storage & calibration."""
 
 from f1_data_pipeline.calibration import calibrate_race
 from f1_data_pipeline.config import ICONIC_PRESETS, PipelineSettings

@@ -1,4 +1,4 @@
-"""FastAPI REST & SSE gateway for F1 Strategy Sim (multi-season catalog, OpenF1 live, sim & AI)."""
+"""FastAPI REST & SSE gateway for Formula Strategy Sim (multi-season catalog, OpenF1 live, sim & AI)."""
 
 from __future__ import annotations
 
@@ -157,7 +157,7 @@ def create_app(
     ollama_settings: OllamaSettings | None = None,
     openf1_client: OpenF1Client | None = None,
 ) -> FastAPI:
-    """Create and configure the F1 Strategy Sim FastAPI application."""
+    """Create and configure the Formula Strategy Sim FastAPI application."""
     pipeline_cfg = PipelineSettings()
     resolved_data_dir = Path(data_dir) if data_dir is not None else pipeline_cfg.data_dir
     resolved_catalog_dir = Path(catalog_dir) if catalog_dir is not None else Path("data/catalog")
@@ -207,7 +207,7 @@ def create_app(
         return await asyncio.wait_for(asyncio.shield(task), timeout=OPENF1_CALENDAR_WAIT_SEC)
 
     app = FastAPI(
-        title="F1 Strategy Sim API",
+        title="Formula Strategy Sim API",
         version="0.3.0",
         description=(
             "Multi-season Formula 1 telemetry, OpenF1 live SSE timing tower, Battle Mode, "
@@ -270,7 +270,7 @@ def create_app(
 
     @app.get("/health")
     async def health() -> dict[str, str]:
-        return {"status": "ok", "service": "f1-strategy-sim-api", "version": "0.3.0"}
+        return {"status": "ok", "service": "formula-strategy-sim-api", "version": "0.3.0"}
 
     # --- Multi-Season GitHub Catalog (toUpperCase78/formula1-datasets) ---
     @app.get("/api/v1/catalog/seasons")
@@ -414,7 +414,7 @@ def create_app(
                 content=data,
                 media_type="text/csv; charset=utf-8",
                 headers={
-                    "Content-Disposition": f'attachment; filename="f1_strategy_sim_destructors_{year}.csv"'
+                    "Content-Disposition": f'attachment; filename="formula_strategy_sim_destructors_{year}.csv"'
                 },
             )
         data = destructors.export_excel_bytes(year, lang)
@@ -422,7 +422,7 @@ def create_app(
             content=data,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={
-                "Content-Disposition": f'attachment; filename="f1_strategy_sim_destructors_{year}.xlsx"'
+                "Content-Disposition": f'attachment; filename="formula_strategy_sim_destructors_{year}.xlsx"'
             },
         )
 
@@ -437,7 +437,7 @@ def create_app(
             content=jsonl_text.encode("utf-8"),
             media_type="application/jsonl; charset=utf-8",
             headers={
-                "Content-Disposition": 'attachment; filename="f1_strategy_sim_unsloth_train.jsonl"',
+                "Content-Disposition": 'attachment; filename="formula_strategy_sim_unsloth_train.jsonl"',
                 "X-Record-Count": str(count),
             },
         )

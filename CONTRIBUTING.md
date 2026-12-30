@@ -1,6 +1,6 @@
-# Contributing to F1 Strategy Sim
+# Contributing to Formula Strategy Sim
 
-Thank you for your interest in contributing to **F1 Strategy Sim**! This guide covers local setup, code style, testing, and pull request guidelines.
+Thank you for your interest in contributing to **Formula Strategy Sim**! This guide covers local setup, code style, testing, and pull request guidelines.
 
 ## Prerequisites
 

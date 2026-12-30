@@ -11,12 +11,12 @@ from f1_data_pipeline.storage import RaceStore
 from f1_data_pipeline.weather_radar import add_english_radar_text
 
 SYSTEM_PROMPT = (
-    "Sen F1 Strategy Sim kıdemli yarış mühendisisin. Yalnızca gerçek telemetri, lastik aşınma "
+    "Sen Formula Strategy Sim kıdemli yarış mühendisisin. Yalnızca gerçek telemetri, lastik aşınma "
     "kalibrasyonu, hava durumu ve Monte Carlo simülasyon verilerine dayanarak net, sayılara "
     "dayalı ve Türkçe yanıt verirsin. Veri yoksa asla rakam uydurmazsın."
 )
 SYSTEM_PROMPT_EN = (
-    "You are the senior race engineer of F1 Strategy Sim. You answer in clear, number-based English, "
+    "You are the senior race engineer of Formula Strategy Sim. You answer in clear, number-based English, "
     "using only real telemetry, tyre wear calibration, weather and Monte Carlo simulation data. "
     "When there is no data you never invent numbers."
 )

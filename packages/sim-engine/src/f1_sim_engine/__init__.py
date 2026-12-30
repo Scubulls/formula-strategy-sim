@@ -1,4 +1,4 @@
-"""F1 Strategy Sim counterfactual race strategy simulator, Monte Carlo & backtest engine."""
+"""Formula Strategy Sim counterfactual race strategy simulator, Monte Carlo & backtest engine."""
 
 from f1_sim_engine.backtest import run_historical_backtest
 from f1_sim_engine.continuation import simulate_race_continuation

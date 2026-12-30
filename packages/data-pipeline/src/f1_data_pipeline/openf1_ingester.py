@@ -1,4 +1,4 @@
-"""On-demand multi-circuit ingestion from OpenF1 v1 into canonical F1 Strategy Sim Parquet schemas."""
+"""On-demand multi-circuit ingestion from OpenF1 v1 into canonical Formula Strategy Sim Parquet schemas."""
 
 from __future__ import annotations
 
@@ -273,7 +273,7 @@ async def ingest_openf1_session(
     telemetry_window_minutes: int = 5,
     on_progress: Callable[[IngestProgress], None] | None = None,
 ) -> Path:
-    """Ingest any 2023–2026 OpenF1 race session into F1 Strategy Sim canonical Parquet + calibration."""
+    """Ingest any 2023–2026 OpenF1 race session into Formula Strategy Sim canonical Parquet + calibration."""
     cfg = settings or PipelineSettings()
     of1 = client or OpenF1Client(min_interval_sec=0.5)
     with_telemetry = telemetry_window_minutes > 0

@@ -1,4 +1,4 @@
-# F1 Strategy Sim — Data Schemas and API Contracts
+# Formula Strategy Sim — Data Schemas and API Contracts
 
 Every processed session is stored in the folder `data/processed/{race_id}/` (e.g. `2022_hungary_R`).
 

@@ -132,11 +132,11 @@ export const TopBroadcastBar = memo(function TopBroadcastBar({ races, aiHealth }
         <div className="hidden sm:flex items-center gap-1.5 shrink-0">
           <div className="w-8 h-7 rounded-sm bg-white text-[#E10600] font-bold italic flex items-center justify-center tracking-tighter text-xs shadow">
             <Flag className="w-3.5 h-3.5 mr-0.5" />
-            F1
+            FS
           </div>
           <div className="leading-none hidden 2xl:block">
             <div className="text-[10px] font-bold tracking-[0.16em] text-white/95">
-              STRATEGY SIM
+              FORMULA STRATEGY SIM
             </div>
             <div className="text-[8px] tracking-[0.14em] text-white/75 uppercase">
               {pick("YARIŞ DUVARI", "RACE WALL")}

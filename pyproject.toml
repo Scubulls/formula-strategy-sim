@@ -1,7 +1,7 @@
 [project]
-name = "f1-strategy-sim-workspace"
+name = "formula-strategy-sim-workspace"
 version = "0.1.0"
-description = "F1 Strategy Sim — Telemetry, Replay, Counterfactual Strategy Simulator & Local AI Race Engineer"
+description = "Formula Strategy Sim — Telemetry, Replay, Counterfactual Strategy Simulator & Local AI Race Engineer"
 requires-python = ">=3.11,<3.13"
 dependencies = []
 

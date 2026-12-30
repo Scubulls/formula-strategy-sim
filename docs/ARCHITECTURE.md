@@ -1,4 +1,4 @@
-# F1 Strategy Sim — Architecture
+# Formula Strategy Sim — Architecture
 
 How the parts fit together and which rules the simulations follow. File formats are in [DATA_SCHEMA.md](DATA_SCHEMA.md); measured accuracy is in the [README](../README.md#measured-accuracy).
 

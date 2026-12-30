@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title F1 Strategy Sim
+title Formula Strategy Sim
 cd /d "%~dp0"
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 set "CURL=%SystemRoot%\System32\curl.exe"
@@ -9,8 +9,8 @@ set "WEB=http://localhost:3000"
 
 rem Already running? Then only open the page: installing would replace files in use.
 set "API_UP=" & set "WEB_UP="
-"%CURL%" -s -m 3 %API% 2>nul | findstr /c:"f1-strategy-sim-api" >nul && set "API_UP=1"
-"%CURL%" -s -m 20 %WEB% 2>nul | findstr /c:"F1 Strategy Sim" >nul && set "WEB_UP=1"
+"%CURL%" -s -m 3 %API% 2>nul | findstr /c:"formula-strategy-sim-api" >nul && set "API_UP=1"
+"%CURL%" -s -m 20 %WEB% 2>nul | findstr /c:"Formula Strategy Sim" >nul && set "WEB_UP=1"
 if defined API_UP if defined WEB_UP (
   echo The app is already running.
   goto :open
@@ -37,7 +37,7 @@ echo [3/4] 2022 Hungary race data, may take a few minutes the first time...
 if not exist "data\processed\2022_hungary_R\calibration.json" (
   uv run --no-sync --python 3.12 f1-pipeline ingest --year 2022 --gp Hungary --session R || goto :fail
 )
-start "F1 Strategy Sim API" cmd /k uv run --no-sync --python 3.12 uvicorn f1_api.main:app --host 127.0.0.1 --port 8000
+start "Formula Strategy Sim API" cmd /k uv run --no-sync --python 3.12 uvicorn f1_api.main:app --host 127.0.0.1 --port 8000
 
 :web
 if defined WEB_UP goto :wait
@@ -47,12 +47,12 @@ if not exist "apps\web\node_modules\next\package.json" (
   call npm install || (popd & goto :fail)
   popd
 )
-start "F1 Strategy Sim Web" /d "%~dp0apps\web" cmd /k npm run dev
+start "Formula Strategy Sim Web" /d "%~dp0apps\web" cmd /k npm run dev
 
 :wait
 echo Starting the servers...
-call :wait_for "%API%" || (echo ERROR: The API did not start. Check the "F1 Strategy Sim API" window. & goto :fail)
-call :wait_for "%WEB%" || (echo ERROR: The web app did not start. Check the "F1 Strategy Sim Web" window. & goto :fail)
+call :wait_for "%API%" || (echo ERROR: The API did not start. Check the "Formula Strategy Sim API" window. & goto :fail)
+call :wait_for "%WEB%" || (echo ERROR: The web app did not start. Check the "Formula Strategy Sim Web" window. & goto :fail)
 
 :open
 echo Ready: %WEB%

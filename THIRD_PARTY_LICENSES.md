@@ -1,6 +1,6 @@
 # Third-Party Data Sources & Licenses
 
-F1 Strategy Sim relies exclusively on public, documented open-source libraries and community/scientific APIs. No closed, credential-gated, or scraped broadcasting feeds are used.
+Formula Strategy Sim relies exclusively on public, documented open-source libraries and community/scientific APIs. No closed, credential-gated, or scraped broadcasting feeds are used.
 
 ## External Data Sources
 

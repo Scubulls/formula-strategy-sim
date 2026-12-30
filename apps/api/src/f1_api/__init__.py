@@ -1,4 +1,4 @@
-"""F1 Strategy Sim FastAPI application package."""
+"""Formula Strategy Sim FastAPI application package."""
 
 from f1_api.main import app, create_app
 

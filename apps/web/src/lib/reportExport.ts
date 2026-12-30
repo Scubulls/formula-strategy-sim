@@ -41,7 +41,7 @@ export function exportStrategyMarkdown(
     )
     .join("\n");
 
-  const md = `# F1 Strategy Sim — ${t("Yarış Mühendisliği Raporu", "Race Engineering Report")}
+  const md = `# Formula Strategy Sim — ${t("Yarış Mühendisliği Raporu", "Race Engineering Report")}
 
 - ${t("**Yarış:**", "**Race:**")} ${meta ? `${meta.year} ${meta.event_name} (${meta.circuit_name})` : sim.race_id}
 - ${t("**Odak Pilot:**", "**Focus Driver:**")} ${sim.focus_driver}
@@ -65,7 +65,7 @@ ${top5}
 ${notes.map((n) => `- ${n}`).join("\n")}
 ${sim.rival_reactions.length ? `\n## ${t("Rakip Tepkileri", "Rival Reactions")}\n${sim.rival_reactions.map((r) => `- ${r}`).join("\n")}` : ""}
 `;
-  downloadBlob(md, `f1_strategy_sim_${t("rapor", "report")}_${sim.race_id}_${sim.focus_driver}.md`, "text/markdown;charset=utf-8");
+  downloadBlob(md, `formula_strategy_sim_${t("rapor", "report")}_${sim.race_id}_${sim.focus_driver}.md`, "text/markdown;charset=utf-8");
 }
 
 export function exportStrategyHtmlReport(
@@ -95,7 +95,7 @@ export function exportStrategyHtmlReport(
 
   const html = `<!doctype html>
 <html lang="${t("tr", "en")}"><head><meta charset="utf-8"/>
-<title>F1 ${t("Strategy Sim Rapor —", "Strategy Sim Report —")} ${sim.race_id}</title>
+<title>Formula ${t("Strategy Sim Rapor —", "Strategy Sim Report —")} ${sim.race_id}</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0b0e14; color:#e2e8f0; margin:0; padding:32px; }
   .card { background:#131722; border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:20px; margin-bottom:18px; }
@@ -111,7 +111,7 @@ export function exportStrategyHtmlReport(
 </style></head>
 <body>
   <div class="card">
-    <h1>F1 Strategy Sim — ${t("Yarış Sonu Mühendislik Raporu", "Post-Race Engineering Report")}</h1>
+    <h1>Formula Strategy Sim — ${t("Yarış Sonu Mühendislik Raporu", "Post-Race Engineering Report")}</h1>
     <p style="color:#94a3b8;margin:4px 0 0;">${meta ? `${meta.year} ${meta.event_name} • ${meta.circuit_name}` : sim.race_id} ${t("| Odak: ", "| Focus: ")}<strong>${sim.focus_driver}</strong> ${t("| Strateji: ", "| Strategy: ")}<strong>${stopsTxt}</strong></p>
   </div>
   ${sim.monte_carlo ? `<div class="card"><div class="grid">
@@ -131,5 +131,5 @@ export function exportStrategyHtmlReport(
     <p style="font-size:11px;color:#64748b;">${t("PDF olarak kaydetmek için tarayıcıda Ctrl+P → PDF olarak kaydet seçeneğini kullanın.", "To save as PDF, press Ctrl+P in the browser and choose Save as PDF.")}</p>
   </div>
 </body></html>`;
-  downloadBlob(html, `f1_strategy_sim_${t("rapor", "report")}_${sim.race_id}_${sim.focus_driver}.html`, "text/html;charset=utf-8");
+  downloadBlob(html, `formula_strategy_sim_${t("rapor", "report")}_${sim.race_id}_${sim.focus_driver}.html`, "text/html;charset=utf-8");
 }

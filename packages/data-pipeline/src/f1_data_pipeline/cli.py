@@ -1,4 +1,4 @@
-"""Command-line interface for F1 Strategy Sim data ingestion, GitHub catalog sync & calibration."""
+"""Command-line interface for Formula Strategy Sim data ingestion, GitHub catalog sync & calibration."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from f1_data_pipeline.storage import RaceStore
 
 
 def _cmd_presets() -> int:
-    print("Iconic F1 Strategy Sim Presets:")
+    print("Iconic Formula Strategy Sim Presets:")
     print("-" * 72)
     for preset in ICONIC_PRESETS.values():
         print(f"{preset['race_id']:<18} | {preset['title']} ({preset['circuit']})")
@@ -152,7 +152,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="f1-pipeline", description="F1 Strategy Sim Data Pipeline")
+    parser = argparse.ArgumentParser(prog="f1-pipeline", description="Formula Strategy Sim Data Pipeline")
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("presets", help="List iconic What-If preset races.")
