@@ -62,6 +62,7 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 - `ollama_client.py` switches the model's thinking off (`chat_template_kwargs`) and limits the answer; with thinking on, one answer took over 4 minutes
 - `orchestrator.py`: facts are computed first and go to the model rounded, with directions in words (`_for_model`). If the model fails, the computed answer is sent and the panel says so
 - `game_chat.py`: during a game the chat gets only what the web app sends (`gameChat` in `page.tsx`), no tools and no race name, so it cannot reveal the result
+- Cloud services (`openai_compatible` with a public address, `is_cloud_url`): https only, no thinking switch, no model chosen for the user, and the suggestions stay computed so that nothing costs money unasked. `model_errors.py` turns failures into a sentence in both languages; never pass on the service's own message, it can repeat the key. Only tried with a pretend service, not with a real key
 - Small models still misread causes now and then; let Python count and sort, never the model
 
 ### Interface (`apps/web/src`)

@@ -17,8 +17,16 @@ import { useRaceStore } from "@/store/useRaceStore";
 import type { OllamaHealth } from "@/types/api";
 
 type ProviderKind = "ollama" | "openai_compatible" | "offline";
+/** A cloud service speaks the same language as an OpenAI-compatible server; only this window tells them apart. */
+type Choice = ProviderKind | "cloud";
 
-const PRESETS: Record<ProviderKind, { url: string; model: string; hintTr: string; hintEn: string }> = {
+const CLOUD_SERVICES = [
+  { name: "OpenAI", url: "https://api.openai.com/v1" },
+  { name: "OpenRouter", url: "https://openrouter.ai/api/v1" },
+  { name: "Google Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai" },
+];
+
+const PRESETS: Record<Choice, { url: string; model: string; hintTr: string; hintEn: string }> = {
   ollama: {
     url: "http://localhost:11434",
     model: "qwen2.5:7b",
@@ -31,6 +39,12 @@ const PRESETS: Record<ProviderKind, { url: string; model: string; hintTr: string
     hintTr: "LM Studio (varsayılan :1234/v1), Unsloth Studio (:8888/v1), llama.cpp (:8080/v1) veya vLLM gibi OpenAI-uyumlu lokal sunucular.",
     hintEn: "OpenAI-compatible local servers such as LM Studio (:1234/v1), Unsloth Studio (:8888/v1), llama.cpp (:8080/v1), or vLLM.",
   },
+  cloud: {
+    url: CLOUD_SERVICES[0].url,
+    model: "",
+    hintTr: "Kendi hesabının API anahtarıyla bağlan. Listede olmayan, OpenAI uyumlu bir servisin adresini de yazabilirsin.",
+    hintEn: "Connect with the API key of your own account. You can also type the address of another OpenAI-compatible service.",
+  },
   offline: {
     url: "http://localhost:11434",
     model: "deterministic-offline",
@@ -42,10 +56,12 @@ const PRESETS: Record<ProviderKind, { url: string; model: string; hintTr: string
 export const SettingsModal = memo(function SettingsModal() {
   const { settingsOpen, setSettingsOpen, bumpAiHealthVersion } = useRaceStore();
   const { isEn, pick } = useI18n();
-  const [provider, setProvider] = useState<ProviderKind>("ollama");
+  const [provider, setProvider] = useState<Choice>("ollama");
   const [baseUrl, setBaseUrl] = useState("http://localhost:11434");
   const [model, setModel] = useState("qwen2.5:7b");
   const [apiKey, setApiKey] = useState("");
+  // The server whose key is already stored; the key itself never comes back
+  const [savedKeyUrl, setSavedKeyUrl] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [probeResult, setProbeResult] = useState<OllamaHealth | null>(null);
@@ -57,11 +73,13 @@ export const SettingsModal = memo(function SettingsModal() {
     if (!settingsOpen) return;
     touchedRef.current = false;
     setSaveMsg(null);
+    setApiKey("");
     f1Api
       .getAiSettings()
       .then((res) => {
+        setSavedKeyUrl(res.has_api_key ? res.base_url : null);
         if (touchedRef.current) return;
-        setProvider(res.provider);
+        setProvider(res.provider === "openai_compatible" && res.health.cloud ? "cloud" : res.provider);
         setBaseUrl(res.base_url);
         setModel(res.model);
         setProbeResult(res.health);
@@ -71,8 +89,22 @@ export const SettingsModal = memo(function SettingsModal() {
 
   if (!settingsOpen) return null;
 
-  const switchProvider = (next: ProviderKind) => {
+  const isCloud = provider === "cloud";
+  const apiProvider: ProviderKind = provider === "cloud" ? "openai_compatible" : provider;
+  const keySaved = savedKeyUrl != null && savedKeyUrl === baseUrl.trim().replace(/\/+$/, "");
+
+  const pickService = (url: string) => {
     touchedRef.current = true;
+    setBaseUrl(url);
+    setModel("");
+    setApiKey(""); // a key typed for one service must not go to another
+    setProbeResult(null);
+    setSaveMsg(null);
+  };
+
+  const switchProvider = (next: Choice) => {
+    touchedRef.current = true;
+    setApiKey("");
     setProvider(next);
     setBaseUrl(PRESETS[next].url);
     setModel(PRESETS[next].model);
@@ -85,19 +117,20 @@ export const SettingsModal = memo(function SettingsModal() {
     setSaveMsg(null);
     try {
       const res = await f1Api.testAiSettings({
-        provider,
+        provider: apiProvider,
         base_url: baseUrl.trim(),
         model: model.trim(),
         api_key: apiKey.trim(),
       });
       setProbeResult(res);
-      if (res.installed_models.length > 0 && !res.installed_models.includes(model)) {
+      // For a paid service the user picks the model: the first one could be expensive
+      if (!isCloud && res.installed_models.length > 0 && !res.installed_models.includes(model)) {
         setModel(res.installed_models[0]);
       }
     } catch (err) {
       setProbeResult({
         available: false,
-        provider,
+        provider: apiProvider,
         base_url: baseUrl,
         model,
         model_installed: false,
@@ -114,12 +147,13 @@ export const SettingsModal = memo(function SettingsModal() {
     setSaveMsg(null);
     try {
       const res = await f1Api.saveAiSettings({
-        provider,
+        provider: apiProvider,
         base_url: baseUrl.trim(),
         model: model.trim() || "deterministic-offline",
         api_key: apiKey.trim(),
       });
       setProbeResult(res.health);
+      setSavedKeyUrl(res.has_api_key ? res.base_url : null);
       bumpAiHealthVersion();
       setSaveMsg(
         pick(
@@ -149,12 +183,12 @@ export const SettingsModal = memo(function SettingsModal() {
             </div>
             <div>
               <h2 className="text-sm font-bold tracking-wider uppercase text-white">
-                {pick("Lokal AI Bağlantı Ayarları", "Local AI Connection Settings")}
+                {pick("AI Bağlantı Ayarları", "AI Connection Settings")}
               </h2>
               <p className="text-[11px] text-slate-400">
                 {pick(
-                  "Ollama, Unsloth Studio, LM Studio, llama.cpp veya vLLM sunucunu canlı bağla.",
-                  "Connect Ollama, Unsloth Studio, LM Studio, llama.cpp, or vLLM live."
+                  "Bilgisayarındaki bir modeli veya bir bulut servisini bağla.",
+                  "Connect a model on your computer or a cloud service."
                 )}
               </p>
             </div>
@@ -172,16 +206,17 @@ export const SettingsModal = memo(function SettingsModal() {
         {/* Body */}
         <div className="p-5 space-y-4 min-h-0 overflow-y-auto">
           {/* Provider selector */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
               { id: "ollama", label: "Ollama" },
-              { id: "openai_compatible", label: "LM Studio / OpenAI" },
+              { id: "openai_compatible", label: "LM Studio / Unsloth" },
+              { id: "cloud", label: pick("Bulut Servisi", "Cloud Service") },
               { id: "offline", label: pick("Çevrimdışı Mod", "Offline Mode") },
             ].map((item) => (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => switchProvider(item.id as ProviderKind)}
+                onClick={() => switchProvider(item.id as Choice)}
                 className={`py-2 px-2 rounded-lg text-[11px] font-bold border transition-all ${
                   provider === item.id
                     ? "bg-[#E10600] border-[#E10600] text-white"
@@ -196,6 +231,33 @@ export const SettingsModal = memo(function SettingsModal() {
           <p className="text-[11px] text-slate-400 bg-[#0B0E14] rounded-lg px-3 py-2 border border-white/10">
             {isEn ? PRESETS[provider].hintEn : PRESETS[provider].hintTr}
           </p>
+
+          {isCloud && (
+            <>
+              <p className="text-[11px] text-amber-200 bg-amber-500/10 rounded-lg px-3 py-2 border border-amber-500/40">
+                {pick(
+                  "Soruların ve cevap için gereken yarış verileri bu servise gönderilir; servis ücret alabilir. Bu veriler yalnızca sen soru sorunca gider. Anahtar bu bilgisayarda, data/ai_settings.json dosyasında şifresiz saklanır.",
+                  "Your questions and the race data needed to answer them are sent to this service, which may charge you. They are sent only when you ask something. The key is stored unencrypted on this computer, in data/ai_settings.json."
+                )}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {CLOUD_SERVICES.map((s) => (
+                  <button
+                    key={s.name}
+                    type="button"
+                    onClick={() => pickService(s.url)}
+                    className={`py-1.5 px-3 rounded-lg text-[11px] font-bold border ${
+                      baseUrl === s.url
+                        ? "bg-white/15 border-white/50 text-white"
+                        : "bg-[#0B0E14] border-white/15 text-slate-300 hover:border-white/35"
+                    }`}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
 
           {provider !== "offline" && (
             <>
@@ -215,7 +277,26 @@ export const SettingsModal = memo(function SettingsModal() {
                 <label className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
                   {pick("Model Adı", "Model Name")}
                 </label>
-                {detectedModels.length > 0 ? (
+                {isCloud ? (
+                  // Cloud lists run to hundreds of models, so this one can be searched by typing
+                  <>
+                    <input
+                      list="cloud-models"
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder={pick(
+                        "Önce bağlantıyı test et, sonra listeden seç",
+                        "Test the connection first, then pick from the list"
+                      )}
+                      className="w-full bg-[#0B0E14] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#E10600]"
+                    />
+                    <datalist id="cloud-models">
+                      {detectedModels.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
+                  </>
+                ) : detectedModels.length > 0 ? (
                   <select
                     value={model}
                     onChange={(e) => setModel(e.target.value)}
@@ -237,19 +318,23 @@ export const SettingsModal = memo(function SettingsModal() {
                 )}
               </div>
 
-              {provider === "openai_compatible" && (
+              {apiProvider === "openai_compatible" && (
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                    {pick("API Anahtarı (Gerekliyse / Opsiyonel)", "API Key (Optional / if required)")}
+                    {isCloud ? pick("API Anahtarı", "API Key") : pick("API Anahtarı (Gerekliyse / Opsiyonel)", "API Key (Optional / if required)")}
                   </label>
                   <input
                     type="password"
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
-                    placeholder={pick(
-                      "Lokal LM Studio için boş bırakabilirsin",
-                      "Leave empty for local LM Studio / Ollama"
-                    )}
+                    autoComplete="off"
+                    placeholder={
+                      keySaved
+                        ? pick("Kayıtlı; değiştirmeyeceksen boş bırak", "Saved; leave empty to keep it")
+                        : isCloud
+                          ? pick("Servisten aldığın anahtar", "The key you got from the service")
+                          : pick("Lokal LM Studio için boş bırakabilirsin", "Leave empty for local LM Studio / Ollama")
+                    }
                     className="w-full bg-[#0B0E14] border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#E10600]"
                   />
                 </div>
@@ -276,11 +361,16 @@ export const SettingsModal = memo(function SettingsModal() {
                     )}
                   </>
                 ) : (
-                  <>{pick("Sunucuya ulaşılamadı — çevrimdışı mod devrede", "Server unreachable — offline mode active")}</>
+                  <>{pick("Bağlantı kurulamadı — cevaplar uygulamanın kendi hesabından gelir", "Not connected — answers come from the app's own calculation")}</>
                 )}
               </div>
+              {probeResult.available && isCloud && !detectedModels.includes(model.trim()) && (
+                <div className="mt-1 text-[11px] text-amber-200">
+                  {pick("Şimdi listeden bir model seç ve kaydet.", "Now pick a model from the list and save.")}
+                </div>
+              )}
               {probeResult.error && (
-                <div className="mt-1 text-[11px] font-mono opacity-80 break-all">
+                <div className="mt-1 text-[11px] opacity-90 break-words">
                   {isEn ? probeResult.error_en ?? probeResult.error : probeResult.error}
                 </div>
               )}
@@ -329,7 +419,7 @@ export const SettingsModal = memo(function SettingsModal() {
 
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || (isCloud && !model.trim())}
             onClick={handleSave}
             className="px-4 py-2 rounded-lg bg-[#E10600] hover:bg-red-600 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
           >

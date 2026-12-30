@@ -1,15 +1,20 @@
-"""Unified local AI client supporting Ollama, LM Studio / OpenAI-compatible servers, and offline mode."""
+"""One client for Ollama, OpenAI-compatible servers (on this computer or in the cloud) and offline mode."""
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from f1_ai_engineer.model_errors import problem_code, sentences
 
 
 class OllamaSettings(BaseSettings):
@@ -31,6 +36,19 @@ class OllamaSettings(BaseSettings):
 # Reasoning models may think for minutes before a short answer
 MAX_REPLY_TOKENS = 900
 _NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
+# Cloud models cannot be told not to think, and their thinking counts towards the limit
+MAX_CLOUD_TOKENS = 4000
+# A cloud service is asked for its models once in this time, not before every question
+_CLOUD_HEALTH_SEC = 300.0
+
+
+def is_cloud_url(url: str) -> bool:
+    """Whether questions sent to this address leave the user's own network."""
+    host = (urlsplit(url if "://" in url else f"http://{url}").hostname or "").lower()
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." in host and not host.endswith((".local", ".localhost", ".internal", ".lan", ".home.arpa"))
 
 _THOUGHT_RE = re.compile(r"<(?:thought|think)>.*?</(?:thought|think)>", re.DOTALL | re.IGNORECASE)
 
@@ -59,6 +77,8 @@ class OllamaHealth(BaseModel):
     model: str
     model_installed: bool = False
     installed_models: list[str] = Field(default_factory=list)
+    # Questions leave this computer and may cost money
+    cloud: bool = False
     error: str | None = None
     # Set only when `error` is our own Turkish sentence and not one from the connection
     error_en: str | None = None
@@ -95,6 +115,8 @@ class OllamaClient:
         self.base_url = self.settings.ollama_base_url.rstrip("/")
         self.model = self.settings.ollama_model
         self.api_key = self.settings.api_key
+        self._cloud_health: tuple[float, OllamaHealth] | None = None
+        self._accepted_form = 0
 
     def current_config(self) -> AIProviderConfig:
         return AIProviderConfig(
@@ -109,6 +131,8 @@ class OllamaClient:
         self.provider = cfg.provider
         self.base_url = cfg.base_url.rstrip("/")
         self.model = cfg.model
+        self._cloud_health = None
+        self._accepted_form = 0
 
     def _key_for(self, cfg: AIProviderConfig) -> str:
         """An empty key means the saved one, but never send it to another server."""
@@ -142,9 +166,31 @@ class OllamaClient:
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
+        cloud = is_cloud_url(base_url)
+
+        def failed(code: str) -> OllamaHealth:
+            error, error_en = sentences(code)
+            return OllamaHealth(
+                available=False,
+                provider=provider,
+                base_url=base_url,
+                model=model,
+                cloud=cloud,
+                error=error,
+                error_en=error_en,
+            )
+
+        if cloud and not base_url.lower().startswith("https://"):
+            return failed("https")
+
         try:
-            async with httpx.AsyncClient(timeout=3.0, transport=self._transport) as client:
+            async with httpx.AsyncClient(
+                timeout=10.0 if cloud else 3.0, transport=self._transport
+            ) as client:
                 if provider == "openai_compatible":
+                    if urlsplit(base_url).hostname == "openrouter.ai":
+                        # Its model list is public, so only this shows whether the key is right
+                        (await client.get(f"{base_url}/key", headers=headers)).raise_for_status()
                     url = base_url if base_url.endswith("/models") else f"{base_url}/models"
                     resp = await client.get(url, headers=headers)
                     resp.raise_for_status()
@@ -166,19 +212,20 @@ class OllamaClient:
                         if isinstance(m, dict) and m.get("name")
                     ]
         except Exception as exc:
-            return OllamaHealth(
-                available=False,
-                provider=provider,
-                base_url=base_url,
-                model=model,
-                error=str(exc),
-            )
+            return failed(problem_code(exc))
 
-        model_installed = any(
-            # Either side may name the quantisation: "gemma" and "gemma:Q8" are the same model
-            m == model or m.startswith(f"{model}:") or model.startswith(f"{m}:")
-            for m in installed
-        ) or (bool(installed) and not model)
+        if cloud:
+            # Gemini lists "models/gemini-x" but also answers to "gemini-x". No model is chosen for the
+            # user here: the first of the list could be an expensive one
+            model_installed = bool(model) and model.removeprefix("models/") in {
+                m.removeprefix("models/") for m in installed
+            }
+        else:
+            model_installed = any(
+                # Either side may name the quantisation: "gemma" and "gemma:Q8" are the same model
+                m == model or m.startswith(f"{model}:") or model.startswith(f"{m}:")
+                for m in installed
+            ) or (bool(installed) and not model)
 
         return OllamaHealth(
             available=True,
@@ -187,10 +234,28 @@ class OllamaClient:
             model=model,
             model_installed=model_installed,
             installed_models=installed,
+            cloud=cloud,
         )
 
     async def health(self) -> OllamaHealth:
-        return await self.probe(None)
+        if self._cloud_health and time.monotonic() - self._cloud_health[0] < _CLOUD_HEALTH_SEC:
+            return self._cloud_health[1]
+        health = await self.probe(None)
+        self._cloud_health = (time.monotonic(), health) if health.cloud and health.available else None
+        return health
+
+    def _request_forms(self, body: dict[str, Any], temperature: float) -> list[dict[str, Any]]:
+        """The same request in the forms that different servers accept, the preferred one first."""
+        if is_cloud_url(self.base_url):
+            limit = MAX_CLOUD_TOKENS
+            forms = [{"temperature": temperature, "max_tokens": limit}]
+        else:
+            limit = MAX_REPLY_TOKENS
+            plain = {"temperature": temperature, "max_tokens": limit}
+            forms = [{**plain, **_NO_THINKING}, plain]
+        # Newer reasoning models refuse a temperature and call the limit by another name
+        forms.append({"max_completion_tokens": limit})
+        return [{**body, **form} for form in forms]
 
     async def chat(
         self,
@@ -237,8 +302,6 @@ class OllamaClient:
             body: dict[str, Any] = {
                 "model": self.model,
                 "messages": oai_messages,
-                "temperature": temperature,
-                "max_tokens": MAX_REPLY_TOKENS,
             }
             if tools:
                 body["tools"] = tools
@@ -247,10 +310,13 @@ class OllamaClient:
             async with httpx.AsyncClient(
                 timeout=self.settings.ollama_timeout_sec, transport=self._transport
             ) as client:
-                resp = await client.post(url, json={**body, **_NO_THINKING}, headers=self._headers())
-                if resp.status_code in (400, 422):  # a server that does not know the extra field
-                    resp = await client.post(url, json=body, headers=self._headers())
+                forms = self._request_forms(body, temperature)
+                for i in range(self._accepted_form, len(forms)):
+                    resp = await client.post(url, json=forms[i], headers=self._headers())
+                    if resp.status_code not in (400, 422):
+                        break
                 resp.raise_for_status()
+                self._accepted_form = i  # the next question need not try the refused forms again
                 data = resp.json()
 
             msg = ((data.get("choices") or [{}])[0]).get("message", {}) or {}

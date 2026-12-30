@@ -79,7 +79,8 @@ Rules that must hold:
 - `MLOvertakeModel`: a logistic model for passes. The simulations use `racecraft.py` instead.
 
 ### 4.2 Race engineer (`packages/ai-engineer`)
-- Works with **Ollama**, any **OpenAI-compatible** local server, or offline with fixed texts.
+- Works with **Ollama**, any **OpenAI-compatible** server on the same computer or in the cloud, or offline with fixed texts.
+- With a cloud service only a question sends race data; the suggested questions are then computed by the app.
 - The language model never invents lap times, pit losses or odds. It gets them from tools that read stored data or run the simulations (`tools.py`).
 - Without a model the rest of the app keeps working; `/api/v1/ai/status` then answers `available: false`.
 

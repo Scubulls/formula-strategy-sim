@@ -5,7 +5,7 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
 Replay a real Formula 1 race on your own computer, then change the strategy and see what the simulator expects.
-It runs locally, in English and Turkish. An update of the interface is planned next.
+It runs on your own computer, in English and Turkish. An update of the interface is planned next.
 
 ![The replay: timing table, track map and weather radar](docs/images/race-center.png)
 
@@ -44,7 +44,7 @@ Bold means better beyond chance (95%).
 - **Story:** the whole race on one lap axis, with positions, gaps, stints and key events
 - **Battle:** two drivers' fastest laps compared corner by corner
 - **Game Mode:** be one driver's race engineer and give orders on pace, pit stops, battery and fuel. How strong the orders are is a game assumption, not a measurement
-- **AI race engineer (optional):** ask about the race through a local model (Ollama, Unsloth Studio, LM Studio). Python computes the numbers and the model puts them into words; it can still misread a cause
+- **AI race engineer (optional):** ask about the race through a model on your computer (Ollama, Unsloth Studio, LM Studio) or, with your own API key, a cloud service (OpenAI, OpenRouter, Google Gemini). A cloud service receives your questions and may charge for them. Python computes the numbers and the model puts them into words; it can still misread a cause
 - **Seasons and costs:** results and standings for 2022–2026, and an editable crash cost ledger based on estimates
 - **Live view:** OpenF1 timing. OpenF1 closes free access while a session is running
 

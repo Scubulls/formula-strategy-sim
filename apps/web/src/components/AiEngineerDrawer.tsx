@@ -17,6 +17,7 @@ interface UiMessage {
   role: "user" | "assistant";
   content: string;
   mode?: string;
+  problem?: string | null;
   metrics?: ChatMetric[];
   toolCalls?: ToolCallAudit[];
   sim?: SimulationResponse | null;
@@ -144,6 +145,7 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth, game 
         role: "assistant",
         content: resp.reply,
         mode: resp.mode,
+        problem: resp.model_problem,
         metrics: resp.metrics,
         toolCalls: resp.tool_calls,
         sim: resp.attached_simulation,
@@ -198,7 +200,7 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth, game 
             type="button"
             onClick={() => setSettingsOpen(true)}
             className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-200 flex items-center gap-1"
-            title={pick("Lokal AI Modelini Bağla", "Connect Local AI Model")}
+            title={pick("AI Modelini Bağla", "Connect an AI Model")}
           >
             <Settings className="w-3 h-3" /> {pick("Bağla", "Connect")}
           </button>
@@ -225,7 +227,7 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth, game 
               </span>
             )}
           </span>
-          <button
+          {!aiHealth?.cloud && <button
             type="button"
             disabled={loadingSuggestions}
             onClick={() =>
@@ -238,7 +240,7 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth, game 
             title={pick("Lokal AI'dan yeni öneriler üret", "Generate fresh suggestions from Local AI")}
           >
             <RefreshCw className={`w-3 h-3 ${loadingSuggestions ? "animate-spin" : ""}`} />
-          </button>
+          </button>}
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -275,8 +277,9 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth, game 
           >
             <div>{m.content}</div>
 
-            {isConnected && m.mode === "deterministic_offline" && (
+            {(isConnected || m.problem) && m.mode === "deterministic_offline" && (
               <div className="text-[10px] text-amber-300">
+                {m.problem && <>{m.problem} </>}
                 {pick(
                   "Bu cevap modelden değil, uygulamanın kendi hesabından.",
                   "This answer comes from the app's own calculation, not from the model."

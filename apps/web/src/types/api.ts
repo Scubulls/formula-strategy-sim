@@ -504,6 +504,8 @@ export interface OllamaHealth {
   model: string;
   model_installed: boolean;
   installed_models: string[];
+  /** Questions leave this computer and may cost money */
+  cloud?: boolean;
   error: string | null;
   /** Set when `error` is the app's own Turkish sentence */
   error_en?: string | null;
@@ -559,6 +561,8 @@ export interface ChatResponse {
   metrics?: ChatMetric[];
   tool_calls: ToolCallAudit[];
   attached_simulation: SimulationResponse | null;
+  /** Why the model gave no answer, already in the user's language */
+  model_problem?: string | null;
 }
 
 export interface CatalogSeasonsResponse {

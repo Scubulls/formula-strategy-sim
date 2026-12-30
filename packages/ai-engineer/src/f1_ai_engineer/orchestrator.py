@@ -19,7 +19,13 @@ from f1_ai_engineer.game_chat import (
     game_reply,
     game_suggestions,
 )
-from f1_ai_engineer.ollama_client import OllamaClient, strip_thought_tags
+from f1_ai_engineer.model_errors import problem_code, sentences
+from f1_ai_engineer.ollama_client import (
+    OllamaClient,
+    OllamaHealth,
+    is_cloud_url,
+    strip_thought_tags,
+)
 from f1_ai_engineer.tools import RACE_ENGINEER_TOOLS
 from f1_data_pipeline import (
     DestructorsLedgerStore,
@@ -191,6 +197,21 @@ class ChatResponse(BaseModel):
     metrics: list[ChatMetric] = Field(default_factory=list)
     tool_calls: list[ToolCallAudit] = Field(default_factory=list)
     attached_simulation: SimulationResponse | None = None
+    # Why the model gave no answer, in the user's language
+    model_problem: str | None = None
+
+
+def _in_language(pair: tuple[str, str], language: str) -> str:
+    return pair[1] if language == "en" else pair[0]
+
+
+def _cloud_problem(health: OllamaHealth, language: str) -> str | None:
+    """A cloud service the user set up on purpose should not fail silently."""
+    if health.cloud and not health.available and health.error:
+        return _in_language((health.error, health.error_en or health.error), language)
+    if health.cloud and not health.model_installed:
+        return _in_language(sentences("missing"), language)
+    return None
 
 
 class SuggestionsRequest(BaseModel):
@@ -1319,16 +1340,18 @@ class RaceEngineerOrchestrator:
             return await self._chat_in_game(req, req.game)
         kp = self._gather_keypoints(req)
         health = await self.ollama.health()
+        problem = None if kp.final else _cloud_problem(health, req.language)
         if (
             not kp.final
-            and             health.available
+            and health.available
             and health.model_installed
             and health.provider in ("ollama", "openai_compatible")
         ):
             try:
                 return await self._chat_llm(req, health.provider, health.model, kp)
-            except Exception:
+            except Exception as exc:
                 logger.warning("The model gave no answer; sending the computed one", exc_info=True)
+                problem = _in_language(sentences(problem_code(exc)), req.language)
         return ChatResponse(
             reply=kp.fallback_reply,
             mode="deterministic_offline",
@@ -1336,12 +1359,14 @@ class RaceEngineerOrchestrator:
             metrics=kp.metrics,
             tool_calls=kp.audits,
             attached_simulation=kp.attached_sim,
+            model_problem=problem,
         )
 
     async def _chat_in_game(self, req: ChatRequest, game: GameContext) -> ChatResponse:
         """Answer from the running game only. No tools: they all know the finished race."""
         fallback = game_reply(game, req.language == "en")
         health = await self.ollama.health()
+        problem = _cloud_problem(health, req.language)
         if health.available and health.model_installed:
             try:
                 raw = await self.ollama.chat(
@@ -1359,10 +1384,14 @@ class RaceEngineerOrchestrator:
                     mode=health.provider,
                     model=health.model,
                 )
-            except Exception:
+            except Exception as exc:
                 logger.warning("The model gave no answer; sending the computed one", exc_info=True)
+                problem = _in_language(sentences(problem_code(exc)), req.language)
         return ChatResponse(
-            reply=fallback, mode="deterministic_offline", model="deterministic-offline"
+            reply=fallback,
+            mode="deterministic_offline",
+            model="deterministic-offline",
+            model_problem=problem,
         )
 
     async def _ensure_target_language(self, text: str, target_lang: str, fallback: str) -> str:
@@ -1578,6 +1607,14 @@ class RaceEngineerOrchestrator:
             has_rain=has_rain,
             active_tab=req.active_tab,
         )
+
+        # These questions appear without being asked for, so a paid service must not write them
+        if is_cloud_url(self.ollama.base_url):
+            return SuggestionsResponse(
+                suggestions=fallback,
+                source="deterministic_offline",
+                model="deterministic-offline",
+            )
 
         health = await self.ollama.health()
         if not (
