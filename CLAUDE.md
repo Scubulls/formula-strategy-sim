@@ -1,90 +1,93 @@
 # F1 Strategy Sim
 
-Kullanıcıyla Türkçe konuş. F1 telemetri oynatma, strateji simülasyonu ve yerel AI yarış mühendisi.
+Speak Turkish with the user. Everything written in the repository is in English: documents, file names, comments, script messages. The app itself stays bilingual (TR/EN).
+F1 telemetry replay, strategy simulation and a local AI race engineer.
 
-## Yapı
+## Layout
 - `packages/`: data-pipeline, sim-engine, ml-models, ai-engineer (Python 3.12, uv workspace)
 - `apps/api`: FastAPI, port 8000. `apps/web`: Next.js 15, port 3000
-- `data/`: indirilen veriler, git dışı
+- `data/`: downloaded data, not in git
 
-## Komutlar (Windows PowerShell 5.1: `&&` yok, `;` kullan)
+## Commands (Windows PowerShell 5.1: no `&&`, use `;`)
 ```powershell
-uv sync --all-packages --python 3.12          # --all-packages şart
+uv sync --all-packages --python 3.12          # --all-packages is required
 uv run --no-sync --python 3.12 f1-pipeline sync-github
 uv run --no-sync --python 3.12 f1-pipeline ingest --year 2022 --gp Hungary --session R
-uv run --no-sync --python 3.12 f1-pipeline learn-history   # yarış özetlerini race_history.json'a yazar
+uv run --no-sync --python 3.12 f1-pipeline learn-history   # writes race summaries to race_history.json
 uv run --no-sync --python 3.12 uvicorn f1_api.main:app --host 127.0.0.1 --port 8000
 cd apps/web; npm install; npm run dev
-# Kontrol
+# Checks
 uv run --no-sync --python 3.12 ruff check .
 uv run --no-sync --python 3.12 pytest -q -rs
 cd apps/web; npx tsc --noEmit
 ```
-`BASLAT.bat` kurulum, veri indirme ve başlatmayı tek seferde yapar. `uv sync` öncesi çalışan uvicorn'u kapat.
-`next dev` çalışırken `.next` klasörünü silme, `npm run build` çalıştırma.
+`START.bat` installs, downloads data and starts everything in one go. Stop a running uvicorn before `uv sync`.
+While `next dev` runs, do not delete the `.next` folder and do not run `npm run build`.
 
-## Durum (2026-12-30)
-Proje bu Windows makinesinde kurulu ve çalışıyor. Eski adı ApexPulse F1; tarayıcıdaki kayıt anahtarları (`apexpulse_*`) kullanıcı verisi kaybolmasın diye eski adla kaldı.
-Yedek: `Desktop\Apex_yedek.zip` (22 Aralık'tan kurtarılan ilk hâl, sonraki düzeltmelerin hiçbiri içinde yok).
+## Status (2026-12-31)
+The project is installed and running on this Windows machine. Its former name is ApexPulse F1; the browser storage keys (`apexpulse_*`) keep the old name so that no user data is lost.
+Backup: `Desktop\Apex_yedek.zip` (the first version, recovered from 22 December; it contains none of the later fixes).
 
-İnen yarışlar: 2022 Macaristan, 2026 Avustralya, 2026 Abu Dabi. Sezon tabloları (2022–2026) `data/catalog/` içinde.
+Downloaded races: 2022 Hungary, 2026 Australia, 2026 Abu Dhabi. Season tables (2022–2026) are in `data/catalog/`.
 
-### Simülasyon motoru (`packages/sim-engine`)
-- `simulator.py` (what-if), `monte_carlo.py` (what-if olasılıkları), `optimizer.py`, `continuation.py` (Devam Sim), `game.py` (Oyun Modu)
-  Ortak kurallar: `racecraft.py` (geçiş), `pit_plan.py`, `retirement.py`
-- What-if tüm yarışı kullanır. Gerçek plan aynen verilirse hiçbir pilotun sonucu değişmemeli; gerçekte çekilen araç geri dönmez; yağmurlu yarış `WetRaceError` (422 `wet_race`) verir
-- SC/VSC pit kaybı herkesin yavaşladığı süreyi içermez ve normal pitten pahalı olamaz
-- Devam Sim yalnızca başlangıç turuna kadarki turları, sıralama turlarını ve önceki yarışları kullanır. Yarışın devamını tahmine sızdırma
-- Oyun Modu varsayılan olarak kapalı; kapalıyken sonuçlar birebir aynı kalmalı. Emir, kendinden önceki turları değiştiremez; arayüz geleceği göstermemeli. Tempo, pil ve yakıt güçleri oyun varsayımıdır, ölçüm değildir
-- Pil ve yakıt (`game.py`, `EnergyRules`) yalnızca emirlere bağlıdır, bayraklardan etkilenmez. 2022–2025 ve 2026 ayrıdır:
-  elektrik motoru 120 kW'tan 350 kW'a çıktı, pil 4 MJ. Biriktirmek, harcamanın kazandırdığından pahalı kalmalı
-- `data/processed/race_history.json`: 93 yarışın özeti, git dışı. Silinirse Devam Sim yalnızca inen yarışlardan öğrenir
-- `replay_fill.py`: telemetrisi olmayan bölümlerde araç konumunu tur sürelerinden hesaplar (`estimated: true`)
-- `race_story.py`: Hikâye verisi, pit/lastik kayıtlarını pit çıkış turlarına göre okurken düzeltir
-- Python'ın kullanıcıya yazdığı her cümle iki dildedir: motorda `Text(tr, en)` (`text.py`), API'de `_tr`/`_en` alanları. `tests/test_english_texts.py` eksik İngilizceyi yakalar
+### Simulation engine (`packages/sim-engine`)
+- `simulator.py` (what-if), `monte_carlo.py` (what-if odds), `optimizer.py`, `continuation.py` (Continue Sim), `game.py` (Game Mode)
+  Shared rules: `racecraft.py` (overtaking), `pit_plan.py`, `retirement.py`
+- What-if uses the whole race. Given the real plan unchanged, no driver's result may change; a car that really retired does not come back; a wet race raises `WetRaceError` (422 `wet_race`)
+- The SC/VSC pit loss excludes the time everyone loses by slowing down, and can never cost more than a normal stop
+- Continue Sim uses only the laps up to the start lap, the qualifying laps and earlier races. Never leak the rest of the race into the prediction
+- Game Mode is off by default; while off, results must stay bit-identical. An order cannot change laps before it; the interface must not reveal the future. The strength of pace, battery and fuel is a game assumption, not a measurement
+- Battery and fuel (`game.py`, `EnergyRules`) depend only on orders and are not affected by flags. 2022–2025 and 2026 are separate:
+  the electric motor went from 120 kW to 350 kW, the battery is 4 MJ. Saving must cost more than spending gains
+- `data/processed/race_history.json`: summaries of 93 races, not in git. If deleted, Continue Sim learns only from the downloaded races
+- `replay_fill.py`: works out car positions from lap times where there is no telemetry (`estimated: true`)
+- `race_story.py`: Story data; corrects pit/tyre records against the pit exit laps while reading them
+- Every sentence Python writes for the user exists in two languages: `Text(tr, en)` in the engine (`text.py`), `_tr`/`_en` fields in the API. `tests/test_english_texts.py` catches missing English
 
-Ayarlar 2023–2024 ile seçildi, 2025–2026'daki 37 yarışta ölçüldü (ortalama sıra hatası):
+The settings were chosen on 2023–2024 and measured on 37 races of 2025–2026 (mean position error):
 
-| Yarışın | %1'i | %10'u | %25'i | %50'si | %75'i |
+| Share of the race | 1% | 10% | 25% | 50% | 75% |
 |---|---|---|---|---|---|
-| Motor | 2,30 | 2,19 | 1,88 | 1,51 | 1,20 |
-| Herkes yerinde kalır | 2,19 | 2,10 | 2,23 | 1,77 | 1,26 |
+| Engine | 2.30 | 2.19 | 1.88 | 1.51 | 1.20 |
+| Everyone holds position | 2.19 | 2.10 | 2.23 | 1.77 | 1.26 |
 
-2025–2026'ya birkaç kez bakıldı; motoru aynı yarışlarla yeniden ayarlama. Temiz sınav: yeni sezonun yarışları:
+2025–2026 has been looked at several times; do not retune the engine on the same races. The clean test is the races of a new season:
 ```powershell
-uv run --no-sync --python 3.12 f1-pipeline sync-github --years 2027 --force      # sıralama süreleri
+uv run --no-sync --python 3.12 f1-pipeline sync-github --years 2027 --force      # qualifying times
 uv run --no-sync --python 3.12 python scripts/measure_engine.py download --year 2027
 uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 2027 --save data/measure/2027.csv
 ```
-`sync-github` şimdilik yalnızca 2022–2026'yı tanır; yeni sezon için `github_datasets.py`'ye dosya adlarını ekle.
+`sync-github` only knows 2022–2026 for now; for a new season add its file names to `github_datasets.py`.
 
-### Arayüz (`apps/web/src`)
-- `lib/useTelemetryBuffer.ts`: oynatma tamponu; en son istenen an kazanır, eski yarışın cevabı atılır
-- `lib/urlState.ts`: adres çubuğunda yarış, sekme, pilot, tur
-- `components/RaceStoryView.tsx` + `charts/`: Hikâye. `charts/StrategyVerdict.tsx`: strateji karar kartı
-- `components/GamePanel.tsx`, `lib/gameMode.ts`, `lib/gameSession.ts`: Oyun Modu. `lib/gameSave.ts`: sayfa yenilenince oyunu geri açar (`sessionStorage`)
-- 1024 pikselin altında Yarış Merkezi tek sütundur, harita üstte sabit kalır
+### Interface (`apps/web/src`)
+- `lib/useTelemetryBuffer.ts`: replay buffer; the most recently requested moment wins, answers for an old race are dropped
+- `lib/liveFrame.ts`: the cars at the exact moment, outside React. The map draws from it on every frame and the speed dial about 30 times a second;
+  all other panels follow through page state every 100 ms (`PANEL_INTERVAL_MS` in `page.tsx`). Do not put per-frame values back into page state
+- `lib/urlState.ts`: race, tab, driver and lap in the address bar
+- `components/RaceStoryView.tsx` + `charts/`: Story. `charts/StrategyVerdict.tsx`: strategy verdict card
+- `components/GamePanel.tsx`, `lib/gameMode.ts`, `lib/gameSession.ts`: Game Mode. `lib/gameSave.ts`: reopens the game after a page reload (`sessionStorage`)
+- Below 1024 pixels Race Center is a single column with the map fixed at the top
 
-### Bilinen eksikler
-- İlk turlarda motor "herkes yerinde kalır" tahmininden iyi değil; yağmurlu yarışlarda zayıf
-- Devam Sim, Macaristan 2022 tam 67. turdan başlatılırsa çekilen BOT'u geri getiriyor (80 yarışta 7 benzer durum; `continuation.py`)
-- What-if'te lastik aşınmasının üst sınırı yok: pitsiz Soft planı 900 saniyeden fazla kaybettiriyor
-- Hesaplanan konumlarda gaz, fren ve vites yaklaşık; Kapışma yalnızca gerçek telemetrili turları karşılaştırır
-- İndirmede ilerleme bilgisi yok; canlı yayın sırasında OpenF1 ücretli hesap istiyor, arayüz bunu söylemiyor
-- `npm audit`: Next üzerinden gelen postcss'te 2 bulgu
-- Güvenlik aracı turlarında pil dolmuyor, yakıt tasarrufu olmuyor (oyun sadeleştirmesi)
-- Denenmedi: gerçek telefonda kullanım (yalnızca 375x812 tarayıcı boyutunda bakıldı), `BASLAT.bat` hiç kurulum olmayan bilgisayarda
+### Known gaps
+- In the opening laps the engine is no better than "everyone holds position"; it is weak in wet races
+- Continue Sim started at exactly lap 67 of Hungary 2022 brings the retired BOT back (7 similar cases in 80 races; `continuation.py`)
+- When a simulation takes over, cars that have not yet crossed the line are missing from the map until they do, up to about a lap (`continuationReplay.ts`)
+- What-if has no upper limit on tyre wear: a Soft plan without stops loses more than 900 seconds
+- Throttle, brake and gear are approximate at estimated positions; Battle compares only laps with real telemetry
+- Imports show no progress; during a live session OpenF1 requires a paid account, and the interface does not say so
+- `npm audit`: 2 findings in postcss, which comes through Next
+- During safety car laps the battery does not charge and no fuel is saved (a game simplification)
+- Not tried: use on a real phone (only checked at a 375x812 browser size), `START.bat` on a computer with nothing installed
 
-## Sıradaki işler
-1. Oynatma akıcılığı (`page.tsx` her karede tüm sayfayı çiziyor)
-2. İndirme ilerlemesi ve canlı yayın mesajı
-3. Yeni sezon yarışları gelince motoru, ayarlarına dokunmadan `scripts/measure_engine.py` ile sına
-4. Yerel AI (Gemma/Qwen, Unsloth) bağlantısı: kullanıcı bunu bilerek EN SONA bıraktı.
-   Başlarken `orchestrator.py`'deki `delta_vs_actual_sec` kullanımını ve yeni hata kodlarını kontrol et
+## Next up
+1. Import progress and a live session message
+2. When races of a new season arrive, test the engine with `scripts/measure_engine.py` without touching its settings
+3. Local AI (Gemma/Qwen, Unsloth) connection: the user deliberately left this for LAST.
+   When starting, check the use of `delta_vs_actual_sec` in `orchestrator.py` and the new error codes
 
-Git: özel depo `Scubulls/f1-strategy-sim`. Her push için kullanıcı onayı gerekir.
+Git: private repository `Scubulls/f1-strategy-sim`. Every push needs the user's approval.
 
-## Kurallar
-- Kullanıcı onayı olmadan dosya veya klasör silme, `git push` yapma
-- API anahtarlarını koda, commit'e veya çıktıya yazma (`data/ai_settings.json` git dışı kalmalı)
-- Üçüncü taraf F1 verisini depoya ekleme
+## Rules
+- Do not delete files or folders and do not `git push` without the user's approval
+- Do not write API keys into code, commits or output (`data/ai_settings.json` must stay out of git)
+- Do not add third-party F1 data to the repository

@@ -1,7 +1,5 @@
 # F1 Strategy Sim
 
-**[🇬🇧 English](README.md) | [🇹🇷 Türkçe](README.tr.md)**
-
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
 ![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white)

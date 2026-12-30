@@ -1,110 +1,114 @@
-# F1 Strategy Sim — Veri Şemaları ve API Kontratları
+# F1 Strategy Sim — Data Schemas and API Contracts
 
-Her işlenmiş seans `data/processed/{race_id}/` klasörü altında saklanır (ör. `2022_hungary_R`).
+Every processed session is stored in the folder `data/processed/{race_id}/` (e.g. `2022_hungary_R`).
 
 ---
 
-## 1. Dizin Yapısı ve Dosya Şemaları
+## 1. Directory Layout and File Schemas
 
 ### `session_meta.json`
-| Alan | Tip | Açıklama |
+| Field | Type | Description |
 | :--- | :--- | :--- |
-| `race_id` | `string` | Benzersiz kimlik (`{year}_{gp_slug}_{session_type}`) |
-| `year` | `int` | Sezon yılı |
-| `gp` | `string` | Grand Prix adı |
-| `session_type` | `string` | `"R"`, `"Q"`, `"S"`, vb. |
-| `event_name` | `string` | Resmi etkinlik adı |
-| `circuit_name` | `string` | Pist / lokasyon adı |
-| `total_laps` | `int` | Toplam tur sayısı |
-| `driver_count` | `int` | Pilot sayısı |
-| `telemetry_hz` | `float` | Yeniden örnekleme frekansı (varsayılan `2.0`) |
-| `rotation_deg` | `float` | Pist kanonik döndürme açısı |
+| `race_id` | `string` | Unique identifier (`{year}_{gp_slug}_{session_type}`) |
+| `year` | `int` | Season year |
+| `gp` | `string` | Grand Prix name |
+| `session_type` | `string` | `"R"`, `"Q"`, `"S"`, etc. |
+| `event_name` | `string` | Official event name |
+| `circuit_name` | `string` | Circuit / location name |
+| `total_laps` | `int` | Total number of laps |
+| `driver_count` | `int` | Number of drivers |
+| `telemetry_hz` | `float` | Resampling frequency (default `2.0`) |
+| `rotation_deg` | `float` | Canonical rotation angle of the circuit |
 | `bounds` | `object` | `{min_x, max_x, min_y, max_y, width, height, scale}` |
-| `session_duration_sec` | `float` | Telemetri zaman ekseni toplam süresi (sn) |
-| `has_telemetry` | `bool` | Telemetri Parquet dosyasının üretilip üretilmediği |
-| `has_calibration` | `bool` | `calibration.json` dosyasının üretilip üretilmediği |
-| `ingested_at_utc` | `string` | ISO-8601 UTC zaman damgası |
+| `session_duration_sec` | `float` | Total length of the telemetry time axis (s) |
+| `has_telemetry` | `bool` | Whether the telemetry Parquet file was produced |
+| `has_calibration` | `bool` | Whether `calibration.json` was produced |
+| `race_date` | `string` (nullable) | UTC start date (`YYYY-MM-DD`) |
+| `ingested_at_utc` | `string` | ISO-8601 UTC timestamp |
 
 ### `drivers.parquet`
-| Kolon | Tip | Açıklama |
+| Column | Type | Description |
 | :--- | :--- | :--- |
-| `driver` | `string` | 3 harfli kısaltma (`VER`, `ALO`, `LEC`) |
-| `driver_number` | `string` | Araç numarası |
-| `full_name` | `string` | Pilot tam adı |
-| `team` | `string` | Takım adı |
-| `team_color` | `string` | `#RRGGBB` formatında takım rengi |
-| `grid_position` | `int64` (nullable) | Başlangıç pozisyonu |
-| `finish_position` | `int64` (nullable) | Bitiş pozisyonu |
-| `status` | `string` | Bitiş / yarış dışı durumu |
+| `driver` | `string` | 3-letter abbreviation (`VER`, `ALO`, `LEC`) |
+| `driver_number` | `string` | Car number |
+| `full_name` | `string` | Driver's full name |
+| `team` | `string` | Team name |
+| `team_color` | `string` | Team colour in `#RRGGBB` format |
+| `grid_position` | `int64` (nullable) | Starting position |
+| `finish_position` | `int64` (nullable) | Finishing position |
+| `status` | `string` | Finish / retirement status |
 
 ### `track_geometry.parquet`
-| Kolon | Tip | Açıklama |
+| Column | Type | Description |
 | :--- | :--- | :--- |
-| `point_index` | `int64` | Sıralı pist noktası indeksi |
-| `x`, `y`, `z` | `float64` | Döndürülmüş gerçek metre/koordinat değerleri |
-| `distance` | `float64` | Start-finish çizgisinden kümülatif mesafe (m) |
-| `norm_x`, `norm_y` | `float64` | En-boy oranı korunmuş `[0, 1]` normalize koordinat |
-| `sector_hint` | `int64` | Yaklaşık sektör (1, 2 veya 3) |
-| `drs_active` | `bool` | Referans hızlı turda DRS açık mı |
+| `point_index` | `int64` | Ordered track point index |
+| `x`, `y`, `z` | `float64` | Rotated real metre/coordinate values |
+| `distance` | `float64` | Cumulative distance from the start-finish line (m) |
+| `norm_x`, `norm_y` | `float64` | Normalised `[0, 1]` coordinate, aspect ratio preserved |
+| `sector_hint` | `int64` | Approximate sector (1, 2 or 3) |
+| `drs_active` | `bool` | Whether DRS is open on the reference fast lap |
 
 ### `corners.parquet`
-| Kolon | Tip | Açıklama |
+| Column | Type | Description |
 | :--- | :--- | :--- |
-| `number` | `int64` | Viraj numarası |
-| `letter` | `string` | Varsa alt harf (`""`, `"A"`, `"B"`) |
-| `x`, `y` | `float64` | Döndürülmüş viraj koordinatı |
-| `norm_x`, `norm_y` | `float64` | Normalize `[0, 1]` koordinat |
-| `distance` | `float64` | Start-finish mesafesi (m) |
-| `angle` | `float64` | Pist etiketi yerleşim açısı |
+| `number` | `int64` | Corner number |
+| `letter` | `string` | Sub-letter, if any (`""`, `"A"`, `"B"`) |
+| `x`, `y` | `float64` | Rotated corner coordinate |
+| `norm_x`, `norm_y` | `float64` | Normalised `[0, 1]` coordinate |
+| `distance` | `float64` | Distance from start-finish (m) |
+| `angle` | `float64` | Placement angle of the track label |
 
 ### `laps.parquet`
-| Kolon | Tip | Açıklama |
+| Column | Type | Description |
 | :--- | :--- | :--- |
-| `Driver` | `string` | Pilot kodu |
-| `Team` | `string` | Takım adı |
-| `LapNumber` | `int64` | Tur numarası |
-| `Stint` | `int64` | Stint numarası |
-| `Compound` | `string` | Lastik bileşiği (`SOFT`, `MEDIUM`, `HARD`, `INTERMEDIATE`, `WET`) |
-| `TyreLife` | `float64` | Lastik yaşı (tur) |
-| `LapTimeSeconds` | `float64` | Tur zamanı (sn) |
-| `Sector1Seconds`, `Sector2Seconds`, `Sector3Seconds` | `float64` | Sektör süreleri (sn) |
-| `LapStartSeconds` | `float64` | Seans başından tur başlangıcına (sn) |
-| `Position` | `float64` | Tur sonu sıralaması |
-| `TrackStatus` | `string` | FIA pist durumu kodu (`"1"`=Green, `"4"`=SC, `"6"`/`"7"`=VSC) |
-| `IsPitIn`, `IsPitOut` | `bool` | Pit giriş/çıkış turu bayrakları |
-| `IsAccurate` | `bool` | FastF1 zamanlama doğruluk bayrağı |
+| `Driver` | `string` | Driver code |
+| `Team` | `string` | Team name |
+| `LapNumber` | `int64` | Lap number |
+| `Stint` | `int64` | Stint number |
+| `Compound` | `string` | Tyre compound (`SOFT`, `MEDIUM`, `HARD`, `INTERMEDIATE`, `WET`) |
+| `TyreLife` | `float64` | Tyre age (laps) |
+| `LapTimeSeconds` | `float64` | Lap time (s) |
+| `Sector1Seconds`, `Sector2Seconds`, `Sector3Seconds` | `float64` | Sector times (s) |
+| `LapStartSeconds` | `float64` | From the start of the session to the start of the lap (s) |
+| `Position` | `float64` | Position at the end of the lap |
+| `TrackStatus` | `string` | FIA track status code (`"1"`=Green, `"4"`=SC, `"6"`/`"7"`=VSC) |
+| `IsPitIn`, `IsPitOut` | `bool` | In-lap/out-lap flags |
+| `IsAccurate` | `bool` | FastF1 timing accuracy flag |
 
 ### `stints.parquet`
-| Kolon | Tip | Açıklama |
+| Column | Type | Description |
 | :--- | :--- | :--- |
-| `Driver` | `string` | Pilot kodu |
-| `Team` | `string` | Takım adı |
-| `Stint` | `int64` | Stint numarası |
-| `Compound` | `string` | Lastik bileşiği |
-| `StartLap`, `EndLap`, `LapCount` | `int64` | Stint aralığı ve uzunluğu |
-| `StartTyreLife` | `float64` | Stint başlangıcındaki lastik yaşı |
+| `Driver` | `string` | Driver code |
+| `Team` | `string` | Team name |
+| `Stint` | `int64` | Stint number |
+| `Compound` | `string` | Tyre compound |
+| `StartLap`, `EndLap`, `LapCount` | `int64` | Stint range and length |
+| `StartTyreLife` | `float64` | Tyre age at the start of the stint |
 
 ### `telemetry.parquet`
-| Kolon | Tip | Açıklama |
+| Column | Type | Description |
 | :--- | :--- | :--- |
-| `session_time_sec` | `float64` | Tek tip zaman ızgarası (`0, 0.5, 1.0, ...`) |
-| `driver` | `string` | Pilot kodu |
-| `x`, `y`, `z` | `float64` | Döndürülmüş ve spline-interpolasyonlu konum |
-| `norm_x`, `norm_y` | `float64` | Normalize `[0, 1]` harita konumu |
-| `speed` | `float64` | Araç hızı (`km/h`, `>= 0`) |
-| `rpm` | `float64` | Motor devri |
-| `gear` | `int64` | Vites (`0..8`) |
-| `throttle` | `float64` | Gaz yüzdesi (`0..100`) |
-| `brake` | `int64` | Fren durumu (`0` veya `1`) |
-| `drs` | `int64` | Ham DRS durum kodu |
-| `drs_active` | `bool` | DRS açık mı (`drs in {10, 12, 14}`) |
+| `session_time_sec` | `float64` | Uniform time grid (`0, 0.5, 1.0, ...`) |
+| `driver` | `string` | Driver code |
+| `x`, `y`, `z` | `float64` | Rotated and spline-interpolated position |
+| `norm_x`, `norm_y` | `float64` | Normalised `[0, 1]` map position |
+| `speed` | `float64` | Car speed (`km/h`, `>= 0`) |
+| `rpm` | `float64` | Engine speed |
+| `gear` | `int64` | Gear (`0..8`) |
+| `throttle` | `float64` | Throttle percentage (`0..100`) |
+| `brake` | `int64` | Brake state (`0` or `1`) |
+| `drs` | `int64` | Raw DRS status code |
+| `drs_active` | `bool` | Whether DRS is open (`drs in {10, 12, 14}`) |
 
 ### `weather.parquet` & `race_control.parquet`
 - `weather.parquet`: `session_time_sec`, `air_temp`, `track_temp`, `humidity`, `pressure`, `rainfall`, `wind_direction`, `wind_speed`.
 - `race_control.parquet`: `session_time_sec`, `lap`, `category`, `message`, `flag`, `scope`, `sector`.
 
+### `weather_radar.json`
+Cached Open-Meteo weather grid around the circuit, fetched when the radar is first opened.
+
 ### `calibration.json`
-`RaceCalibration` Pydantic modelinin serileştirilmiş hali:
+The serialised `RaceCalibration` Pydantic model:
 - `base_lap_time_sec` (`float`)
 - `anchor_compound` (`string`)
 - `fuel_effect_sec_per_lap` (`float`)
@@ -117,7 +121,7 @@ Her işlenmiş seans `data/processed/{race_id}/` klasörü altında saklanır (�
 
 ---
 
-## 2. REST API Kontratı Örnekleri
+## 2. REST API Contract Examples
 
 ### `GET /api/v1/races/{race_id}/telemetry/frame?t=120.5`
 ```json
