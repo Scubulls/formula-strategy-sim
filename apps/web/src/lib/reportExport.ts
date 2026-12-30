@@ -2,6 +2,7 @@
  * One-click post-race engineering debrief report exporter (Printable HTML/PDF & Markdown).
  */
 
+import { fmtPct, lapTag } from "@/lib/i18n";
 import type {
   RaceCalibration,
   SessionMeta,
@@ -25,9 +26,13 @@ export function exportStrategyMarkdown(
   meta: SessionMeta | null,
   sim: SimulationResponse,
   calibration: RaceCalibration | null,
-  stops: StrategyPlanStop[]
+  stops: StrategyPlanStop[],
+  isEn: boolean
 ) {
-  const stopsTxt = stops.map((s) => `T${s.pit_lap} → ${s.compound}`).join(", ") || "Pit yok";
+  const t = (tr: string, en: string) => (isEn ? en : tr);
+  const pct = (p: number) => fmtPct(p * 100, 1, isEn ? "en" : "tr");
+  const notes = isEn ? sim.summary_notes_en : sim.summary_notes;
+  const stopsTxt = stops.map((s) => `${lapTag(s.pit_lap, isEn ? "en" : "tr")} → ${s.compound}`).join(", ") || t("Pit yok", "No stops");
   const top5 = sim.deterministic_results
     .slice(0, 5)
     .map(
@@ -36,40 +41,44 @@ export function exportStrategyMarkdown(
     )
     .join("\n");
 
-  const md = `# F1 Strategy Sim — Yarış Mühendisliği Raporu
+  const md = `# F1 Strategy Sim — ${t("Yarış Mühendisliği Raporu", "Race Engineering Report")}
 
-- **Yarış:** ${meta ? `${meta.year} ${meta.event_name} (${meta.circuit_name})` : sim.race_id}
-- **Odak Pilot:** ${sim.focus_driver}
-- **Planlanan Pitler:** ${stopsTxt}
-- **Simülasyon Süresi:** ${sim.runtime_ms.toFixed(0)} ms
-${calibration ? `- **Pit Kaybı:** Yeşil ${calibration.pit_loss.green_flag_loss_sec.toFixed(1)}s | VSC ${calibration.pit_loss.vsc_loss_sec.toFixed(1)}s | SC ${calibration.pit_loss.sc_loss_sec.toFixed(1)}s` : ""}
+- ${t("**Yarış:**", "**Race:**")} ${meta ? `${meta.year} ${meta.event_name} (${meta.circuit_name})` : sim.race_id}
+- ${t("**Odak Pilot:**", "**Focus Driver:**")} ${sim.focus_driver}
+- ${t("**Planlanan Pitler:**", "**Planned Stops:**")} ${stopsTxt}
+- ${t("**Simülasyon Süresi:**", "**Simulation Time:**")} ${sim.runtime_ms.toFixed(0)} ms
+${calibration ? `- ${t("**Pit Kaybı:** Yeşil", "**Pit Loss:** Green")} ${calibration.pit_loss.green_flag_loss_sec.toFixed(1)}s | VSC ${calibration.pit_loss.vsc_loss_sec.toFixed(1)}s | SC ${calibration.pit_loss.sc_loss_sec.toFixed(1)}s` : ""}
 
-## Monte Carlo Olasılık Özeti
-${sim.monte_carlo ? `- **Koşu Sayısı:** ${sim.monte_carlo.runs}
-- **Beklenen Sıra:** P${sim.monte_carlo.expected_finish_position.toFixed(2)}
-- **Galibiyet:** %${(sim.monte_carlo.win_probability * 100).toFixed(1)}
-- **Podyum:** %${(sim.monte_carlo.podium_probability * 100).toFixed(1)}
-- **Puan:** %${(sim.monte_carlo.points_probability * 100).toFixed(1)}` : "Monte Carlo çalıştırılmadı."}
+## ${t("Monte Carlo Olasılık Özeti", "Monte Carlo Odds")}
+${sim.monte_carlo ? `- ${t("**Koşu Sayısı:**", "**Runs:**")} ${sim.monte_carlo.runs}
+- ${t("**Beklenen Sıra:**", "**Expected Position:**")} P${sim.monte_carlo.expected_finish_position.toFixed(2)}
+- ${t("**Galibiyet:**", "**Win:**")} ${pct(sim.monte_carlo.win_probability)}
+- ${t("**Podyum:**", "**Podium:**")} ${pct(sim.monte_carlo.podium_probability)}
+- ${t("**Puan:**", "**Points:**")} ${pct(sim.monte_carlo.points_probability)}` : t("Monte Carlo çalıştırılmadı.", "Monte Carlo was not run.")}
 
-## İlk 5 Simülasyon Sonucu
-| Sıra | Pilot | Gerçek | Süre | Değişikliğin etkisi |
+## ${t("İlk 5 Simülasyon Sonucu", "Top 5 Simulated Results")}
+${t("| Sıra | Pilot | Gerçek | Süre | Değişikliğin etkisi |", "| Position | Driver | Real | Time | Effect of the change |")}
 |---|---|---|---|---|
 ${top5}
 
-## Mühendislik Notları
-${sim.summary_notes.map((n) => `- ${n}`).join("\n")}
-${sim.rival_reactions.length ? `\n## Rakip Tepkileri\n${sim.rival_reactions.map((r) => `- ${r}`).join("\n")}` : ""}
+## ${t("Mühendislik Notları", "Engineering Notes")}
+${notes.map((n) => `- ${n}`).join("\n")}
+${sim.rival_reactions.length ? `\n## ${t("Rakip Tepkileri", "Rival Reactions")}\n${sim.rival_reactions.map((r) => `- ${r}`).join("\n")}` : ""}
 `;
-  downloadBlob(md, `f1_strategy_sim_rapor_${sim.race_id}_${sim.focus_driver}.md`, "text/markdown;charset=utf-8");
+  downloadBlob(md, `f1_strategy_sim_${t("rapor", "report")}_${sim.race_id}_${sim.focus_driver}.md`, "text/markdown;charset=utf-8");
 }
 
 export function exportStrategyHtmlReport(
   meta: SessionMeta | null,
   sim: SimulationResponse,
   calibration: RaceCalibration | null,
-  stops: StrategyPlanStop[]
+  stops: StrategyPlanStop[],
+  isEn: boolean
 ) {
-  const stopsTxt = stops.map((s) => `T${s.pit_lap} (${s.compound})`).join(" → ") || "Pit yok";
+  const t = (tr: string, en: string) => (isEn ? en : tr);
+  const pct = (p: number) => fmtPct(p * 100, 1, isEn ? "en" : "tr");
+  const notes = isEn ? sim.summary_notes_en : sim.summary_notes;
+  const stopsTxt = stops.map((s) => `${lapTag(s.pit_lap, isEn ? "en" : "tr")} (${s.compound})`).join(" → ") || t("Pit yok", "No stops");
   const rowsHtml = sim.deterministic_results
     .slice(0, 10)
     .map(
@@ -85,8 +94,8 @@ export function exportStrategyHtmlReport(
     .join("");
 
   const html = `<!doctype html>
-<html lang="tr"><head><meta charset="utf-8"/>
-<title>F1 Strategy Sim Rapor — ${sim.race_id}</title>
+<html lang="${t("tr", "en")}"><head><meta charset="utf-8"/>
+<title>F1 ${t("Strategy Sim Rapor —", "Strategy Sim Report —")} ${sim.race_id}</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0b0e14; color:#e2e8f0; margin:0; padding:32px; }
   .card { background:#131722; border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:20px; margin-bottom:18px; }
@@ -102,25 +111,25 @@ export function exportStrategyHtmlReport(
 </style></head>
 <body>
   <div class="card">
-    <h1>F1 Strategy Sim — Yarış Sonu Mühendislik Raporu</h1>
-    <p style="color:#94a3b8;margin:4px 0 0;">${meta ? `${meta.year} ${meta.event_name} • ${meta.circuit_name}` : sim.race_id} | Odak: <strong>${sim.focus_driver}</strong> | Strateji: <strong>${stopsTxt}</strong></p>
+    <h1>F1 Strategy Sim — ${t("Yarış Sonu Mühendislik Raporu", "Post-Race Engineering Report")}</h1>
+    <p style="color:#94a3b8;margin:4px 0 0;">${meta ? `${meta.year} ${meta.event_name} • ${meta.circuit_name}` : sim.race_id} ${t("| Odak: ", "| Focus: ")}<strong>${sim.focus_driver}</strong> ${t("| Strateji: ", "| Strategy: ")}<strong>${stopsTxt}</strong></p>
   </div>
   ${sim.monte_carlo ? `<div class="card"><div class="grid">
-    <div class="kpi"><small>Beklenen Sıra</small><strong>P${sim.monte_carlo.expected_finish_position.toFixed(2)}</strong></div>
-    <div class="kpi"><small>Galibiyet</small><strong>%${(sim.monte_carlo.win_probability * 100).toFixed(1)}</strong></div>
-    <div class="kpi"><small>Podyum</small><strong>%${(sim.monte_carlo.podium_probability * 100).toFixed(1)}</strong></div>
-    <div class="kpi"><small>Puan</small><strong>%${(sim.monte_carlo.points_probability * 100).toFixed(1)}</strong></div>
+    <div class="kpi">${t("<small>Beklenen Sıra</small>", "<small>Expected Position</small>")}<strong>P${sim.monte_carlo.expected_finish_position.toFixed(2)}</strong></div>
+    <div class="kpi">${t("<small>Galibiyet</small>", "<small>Win</small>")}<strong>${pct(sim.monte_carlo.win_probability)}</strong></div>
+    <div class="kpi">${t("<small>Podyum</small>", "<small>Podium</small>")}<strong>${pct(sim.monte_carlo.podium_probability)}</strong></div>
+    <div class="kpi">${t("<small>Puan</small>", "<small>Points</small>")}<strong>${pct(sim.monte_carlo.points_probability)}</strong></div>
   </div></div>` : ""}
   <div class="card">
-    <h2 style="font-size:14px;margin-top:0;">Simüle Klasman (Top 10)</h2>
-    <table><thead><tr><th>Sim</th><th>Pilot</th><th>Takım</th><th>Gerçek</th><th>Toplam Süre</th><th>Değişikliğin etkisi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+    <h2 style="font-size:14px;margin-top:0;">${t("Simüle Klasman (Top 10)", "Simulated Classification (Top 10)")}</h2>
+    <table><thead><tr><th>Sim</th>${t("<th>Pilot</th><th>Takım</th><th>Gerçek</th><th>Toplam Süre</th><th>Değişikliğin etkisi</th>", "<th>Driver</th><th>Team</th><th>Real</th><th>Total Time</th><th>Effect of the change</th>")}</tr></thead><tbody>${rowsHtml}</tbody></table>
   </div>
   <div class="card">
-    <h2 style="font-size:14px;margin-top:0;">Mühendislik Özeti</h2>
-    <ul>${sim.summary_notes.map((n) => `<li>${n}</li>`).join("")}</ul>
-    ${calibration ? `<p style="font-size:12px;color:#94a3b8;">Kalibre Pit Kaybı: Yeşil ${calibration.pit_loss.green_flag_loss_sec.toFixed(1)}s • VSC ${calibration.pit_loss.vsc_loss_sec.toFixed(1)}s • SC ${calibration.pit_loss.sc_loss_sec.toFixed(1)}s</p>` : ""}
-    <p style="font-size:11px;color:#64748b;">PDF olarak kaydetmek için tarayıcıda Ctrl+P → PDF olarak kaydet seçeneğini kullanın.</p>
+    <h2 style="font-size:14px;margin-top:0;">${t("Mühendislik Özeti", "Engineering Summary")}</h2>
+    <ul>${notes.map((n) => `<li>${n}</li>`).join("")}</ul>
+    ${calibration ? `<p style="font-size:12px;color:#94a3b8;">${t("Kalibre Pit Kaybı: Yeşil", "Calibrated Pit Loss: Green")} ${calibration.pit_loss.green_flag_loss_sec.toFixed(1)}s • VSC ${calibration.pit_loss.vsc_loss_sec.toFixed(1)}s • SC ${calibration.pit_loss.sc_loss_sec.toFixed(1)}s</p>` : ""}
+    <p style="font-size:11px;color:#64748b;">${t("PDF olarak kaydetmek için tarayıcıda Ctrl+P → PDF olarak kaydet seçeneğini kullanın.", "To save as PDF, press Ctrl+P in the browser and choose Save as PDF.")}</p>
   </div>
 </body></html>`;
-  downloadBlob(html, `f1_strategy_sim_rapor_${sim.race_id}_${sim.focus_driver}.html`, "text/html;charset=utf-8");
+  downloadBlob(html, `f1_strategy_sim_${t("rapor", "report")}_${sim.race_id}_${sim.focus_driver}.html`, "text/html;charset=utf-8");
 }

@@ -228,8 +228,8 @@ export const f1Api = {
     }),
   resetDestructors: (year: number) =>
     fetchJson<DestructorsLedger>(`/api/v1/destructors/${year}/reset`, { method: "POST" }),
-  destructorsExportUrl: (year: number, format: "xlsx" | "csv" = "xlsx") =>
-    `${API_BASE}/api/v1/destructors/${year}/export?format=${format}`,
+  destructorsExportUrl: (year: number, format: "xlsx" | "csv", lang: "tr" | "en") =>
+    `${API_BASE}/api/v1/destructors/${year}/export?format=${format}&lang=${lang}`,
   getCatalogQualifying: (year: number, track?: string) => {
     const qs = track ? `?track=${encodeURIComponent(track)}` : "";
     return fetchJson<QualifyingResponse>(`/api/v1/catalog/${year}/qualifying${qs}`);
@@ -241,7 +241,8 @@ export const f1Api = {
       method: "POST",
       body: JSON.stringify({ remaining_races: remainingRaces, runs }),
     }),
-  unslothDatasetExportUrl: () => `${API_BASE}/api/v1/ai/export-unsloth-dataset`,
+  unslothDatasetExportUrl: (lang: "tr" | "en") =>
+    `${API_BASE}/api/v1/ai/export-unsloth-dataset?lang=${lang}`,
 };
 
 export function formatLapTime(seconds: number | null | undefined): string {

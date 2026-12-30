@@ -56,6 +56,8 @@ class OllamaHealth(BaseModel):
     model_installed: bool = False
     installed_models: list[str] = Field(default_factory=list)
     error: str | None = None
+    # Set only when `error` is our own Turkish sentence and not one from the connection
+    error_en: str | None = None
 
 
 def load_ai_config(path: Path | str) -> AIProviderConfig | None:
@@ -127,6 +129,7 @@ class OllamaClient:
                 base_url=base_url,
                 model="deterministic-offline",
                 error="Manuel çevrimdışı deterministik mod seçili.",
+                error_en="Manual offline deterministic mode is selected.",
             )
 
         headers: dict[str, str] = {}

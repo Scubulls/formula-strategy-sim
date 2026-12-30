@@ -275,7 +275,7 @@ export function SettingsModal() {
               </div>
               {probeResult.error && (
                 <div className="mt-1 text-[11px] font-mono opacity-80 break-all">
-                  {probeResult.error}
+                  {isEn ? probeResult.error_en ?? probeResult.error : probeResult.error}
                 </div>
               )}
             </div>
@@ -299,7 +299,7 @@ export function SettingsModal() {
               </p>
             </div>
             <a
-              href={f1Api.unslothDatasetExportUrl()}
+              href={f1Api.unslothDatasetExportUrl(isEn ? "en" : "tr")}
               className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
             >
               <Download className="w-3.5 h-3.5" /> {pick(".jsonl İndir", "Download .jsonl")}

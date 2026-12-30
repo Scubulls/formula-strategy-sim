@@ -554,7 +554,7 @@ export function ContinuationModal({
                     {pick("Bayrak Olasılık Denetimi (500 Monte Carlo)", "Flag Probability Audit (500 Monte Carlo)")}
                   </span>
                   <span className="text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-white/[0.06] text-slate-300">
-                    {pick("Pist Riski", "Circuit Risk")}: <strong>{result.hazard_audit.circuit_risk_tier}</strong> •{" "}
+                    {pick("Pist Riski", "Circuit Risk")}: <strong>{isEn ? result.hazard_audit.circuit_risk_tier_en : result.hazard_audit.circuit_risk_tier}</strong> •{" "}
                     {pick("Hava", "Weather")}: <strong>{result.hazard_audit.weather_multiplier.toFixed(2)}x</strong> •{" "}
                     {result.runtime_ms.toFixed(0)} ms
                   </span>
@@ -588,9 +588,7 @@ export function ContinuationModal({
                 </div>
 
                 <p className="text-[10.5px] text-slate-300">
-                  {isEn
-                    ? `Across 500 Monte Carlo runs (${result.hazard_audit.circuit_risk_tier} risk circuit, ${result.hazard_audit.weather_multiplier.toFixed(2)}x weather multiplier), ${fmtPct(result.hazard_audit.mc_clean_green_pct, 1)} finished green with no SC/VSC/Red Flag.`
-                    : result.hazard_audit.explanation_tr}
+                  {isEn ? result.hazard_audit.explanation_en : result.hazard_audit.explanation_tr}
                 </p>
 
                 {/* Exact Flag Events Triggered in this Scenario */}
@@ -621,7 +619,7 @@ export function ContinuationModal({
                             {ev.end_lap > ev.lap ? `–${lapTag(ev.end_lap)}` : ""}
                           </span>
                           <span className="text-slate-200">
-                            {isEn ? `${ev.flag_type} triggered on lap ${ev.lap}` : ev.cause_tr}
+                            {isEn ? ev.cause_en : ev.cause_tr}
                           </span>
                         </div>
                         <span className="font-mono text-[9px] text-slate-400">

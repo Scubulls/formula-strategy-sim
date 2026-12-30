@@ -13,7 +13,12 @@ from pydantic import BaseModel, Field
 
 from f1_ai_engineer.ollama_client import OllamaClient, strip_thought_tags
 from f1_ai_engineer.tools import RACE_ENGINEER_TOOLS
-from f1_data_pipeline import DestructorsLedgerStore, GitHubDatasetStore, RaceStore
+from f1_data_pipeline import (
+    DestructorsLedgerStore,
+    GitHubDatasetStore,
+    RaceStore,
+    add_english_radar_text,
+)
 from f1_sim_engine import (
     CounterfactualRaceSimulator,
     SimulationResponse,
@@ -360,7 +365,7 @@ class RaceEngineerOrchestrator:
         self._suggestion_cache: dict[tuple[str, str, str, str, str], list[str]] = {}
 
     def _execute_tool(
-        self, name: str, args: dict[str, Any], default_race_id: str
+        self, name: str, args: dict[str, Any], default_race_id: str, is_en: bool = False
     ) -> tuple[dict[str, Any], SimulationResponse | None, str]:
         if name == "get_destructors_summary":
             meta_year = 2024
@@ -398,11 +403,11 @@ class RaceEngineerOrchestrator:
                 ],
             }
             top_t = payload["top_5_teams"][0] if payload["top_5_teams"] else None
-            summary = (
-                f"{year} toplam ${tot['total_cost_usd']:,} ({top_t['team']})"
-                if top_t
-                else f"{year} hasar verisi"
-            )
+            if top_t:
+                total_word = "total" if is_en else "toplam"
+                summary = f"{year} {total_word} ${tot['total_cost_usd']:,} ({top_t['team']})"
+            else:
+                summary = f"{year} damage data" if is_en else f"{year} hasar verisi"
             return payload, None, summary
 
         if name == "get_season_standings":
@@ -419,16 +424,23 @@ class RaceEngineerOrchestrator:
                 "teammate_h2h": analytics["teammate_h2h"][:5],
             }
             lead = standings["drivers"][0]["driver"] if standings["drivers"] else "—"
-            return payload, None, f"{year} puan durumu (Lider: {lead})"
+            summary = (
+                f"{year} standings (Leader: {lead})"
+                if is_en
+                else f"{year} puan durumu (Lider: {lead})"
+            )
+            return payload, None, summary
 
         race_id = str(args.get("race_id") or default_race_id)
         cal = self.store.get_calibration(race_id)
 
         if name == "get_race_calibration":
             data = cal.model_dump()
+            mae, loss = cal.fit_metrics.lap_time_mae_sec, cal.pit_loss.green_flag_loss_sec
             summary = (
-                f"MAE {cal.fit_metrics.lap_time_mae_sec:.3f} sn, "
-                f"Pit kaybı {cal.pit_loss.green_flag_loss_sec:.1f} sn"
+                f"MAE {mae:.3f} s, Pit loss {loss:.1f} s"
+                if is_en
+                else f"MAE {mae:.3f} sn, Pit kaybı {loss:.1f} sn"
             )
             return data, None, summary
 
@@ -436,14 +448,17 @@ class RaceEngineerOrchestrator:
             radar_path = self.store.race_dir(race_id) / "weather_radar.json"
             radar_info: dict[str, Any] = {}
             if radar_path.is_file():
-                rd = json.loads(radar_path.read_text(encoding="utf-8"))
+                rd = add_english_radar_text(json.loads(radar_path.read_text(encoding="utf-8")))
                 frames = rd.get("frames") or []
                 radar_info = {
-                    "circuit_name": rd.get("circuit_name"),
+                    "circuit_name": rd.get("circuit_name_en" if is_en else "circuit_name"),
                     "race_date": rd.get("race_date"),
-                    "source": rd.get("source"),
+                    "source": rd.get("source_en" if is_en else "source"),
                     "conditions": list(
-                        dict.fromkeys(str(f.get("condition_tr") or "") for f in frames)
+                        dict.fromkeys(
+                            str(f.get("condition_en" if is_en else "condition_tr") or "")
+                            for f in frames
+                        )
                     ),
                     "max_rain_mm": max(
                         (float(f.get("center", {}).get("precipitation_mm") or 0.0) for f in frames),
@@ -482,8 +497,10 @@ class RaceEngineerOrchestrator:
                     "rain_pct": round(rain_pct, 1),
                 }
             payload = {"race_id": race_id, "radar": radar_info, "trackside": trackside}
-            cond_lbl = ", ".join(radar_info.get("conditions", [])[:2]) or "Pist sensörü"
-            return payload, None, f"Hava özeti: {cond_lbl}"
+            cond_lbl = ", ".join(radar_info.get("conditions", [])[:2])
+            if is_en:
+                return payload, None, f"Weather summary: {cond_lbl or 'Trackside sensor'}"
+            return payload, None, f"Hava özeti: {cond_lbl or 'Pist sensörü'}"
 
         laps_df = self.store.load_laps_df(race_id)
         stints_df = self.store.load_stints_df(race_id)
@@ -534,7 +551,8 @@ class RaceEngineerOrchestrator:
                 }
             except Exception:
                 pass
-            return payload, None, f"{drv_a} vs {drv_b} kıyaslandı"
+            summary = f"{drv_a} vs {drv_b} compared" if is_en else f"{drv_a} vs {drv_b} kıyaslandı"
+            return payload, None, summary
 
         if name == "run_what_if_simulation":
             target = str(args.get("driver", baseline.drivers[0])).upper()
@@ -586,7 +604,11 @@ class RaceEngineerOrchestrator:
                 "driver": target,
                 "top_strategies": [c.model_dump() for c in cands],
             }
-            summary = f"En iyi 3 strateji hesaplandı ({cands[0].label})"
+            summary = (
+                f"Top 3 strategies computed ({cands[0].label})"
+                if is_en
+                else f"En iyi 3 strateji hesaplandı ({cands[0].label})"
+            )
             return payload, None, summary
 
         if name == "get_backtest_report":
@@ -598,9 +620,11 @@ class RaceEngineerOrchestrator:
                 drivers_df=drivers_df,
                 weather_df=weather_df,
             )
+            overlap = report.top10_overlap * 100
             summary = (
-                f"Pozisyon hatası {report.position_mae:.2f}, "
-                f"İlk 10 isabeti %{report.top10_overlap * 100:.0f}"
+                f"Position error {report.position_mae:.2f}, Top-10 overlap {overlap:.0f}%"
+                if is_en
+                else f"Pozisyon hatası {report.position_mae:.2f}, İlk 10 isabeti %{overlap:.0f}"
             )
             return report.model_dump(), None, summary
 
@@ -643,6 +667,7 @@ class RaceEngineerOrchestrator:
                 "optimize_strategy",
                 {"race_id": req.race_id, "driver": target, "runs_per_candidate": 350},
                 req.race_id,
+                is_en,
             )
             bundle.audits.append(
                 ToolCallAudit(
@@ -699,6 +724,7 @@ class RaceEngineerOrchestrator:
                 "compare_drivers",
                 {"race_id": req.race_id, "driver_a": a, "driver_b": b},
                 req.race_id,
+                is_en,
             )
             bundle.audits.append(
                 ToolCallAudit(
@@ -794,7 +820,7 @@ class RaceEngineerOrchestrator:
                 "monte_carlo_runs": 1000,
             }
             data, sim_obj, summary = self._execute_tool(
-                "run_what_if_simulation", args, req.race_id
+                "run_what_if_simulation", args, req.race_id, is_en
             )
             bundle.audits.append(
                 ToolCallAudit(name="run_what_if_simulation", arguments=args, summary=summary)
@@ -847,7 +873,7 @@ class RaceEngineerOrchestrator:
         ):
             bundle.matched_specific = True
             data, _, summary = self._execute_tool(
-                "get_weather_summary", {"race_id": req.race_id}, req.race_id
+                "get_weather_summary", {"race_id": req.race_id}, req.race_id, is_en
             )
             bundle.audits.append(
                 ToolCallAudit(
@@ -904,7 +930,7 @@ class RaceEngineerOrchestrator:
         ):
             bundle.matched_specific = True
             data, _, summary = self._execute_tool(
-                "get_destructors_summary", {"year": year}, req.race_id
+                "get_destructors_summary", {"year": year}, req.race_id, is_en
             )
             bundle.audits.append(
                 ToolCallAudit(
@@ -954,7 +980,7 @@ class RaceEngineerOrchestrator:
             bundle.matched_specific = True
             try:
                 data, _, summary = self._execute_tool(
-                    "get_season_standings", {"year": year}, req.race_id
+                    "get_season_standings", {"year": year}, req.race_id, is_en
                 )
                 bundle.audits.append(
                     ToolCallAudit(
@@ -989,7 +1015,7 @@ class RaceEngineerOrchestrator:
         if any(k in lower for k in ("backtest", "doğruluk", "accuracy", "mae", "model")):
             bundle.matched_specific = True
             data, _, summary = self._execute_tool(
-                "get_backtest_report", {"race_id": req.race_id}, req.race_id
+                "get_backtest_report", {"race_id": req.race_id}, req.race_id, is_en
             )
             bundle.audits.append(
                 ToolCallAudit(
@@ -1209,7 +1235,9 @@ class RaceEngineerOrchestrator:
                     continue
                 seen_calls.add(call_sig)
                 any_new = True
-                result_dict, sim_obj, summary = self._execute_tool(t_name, t_args, req.race_id)
+                result_dict, sim_obj, summary = self._execute_tool(
+                    t_name, t_args, req.race_id, req.language == "en"
+                )
                 audits.append(ToolCallAudit(name=t_name, arguments=t_args, summary=summary))
                 if sim_obj is not None:
                     attached_sim = sim_obj

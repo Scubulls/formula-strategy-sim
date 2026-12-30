@@ -436,7 +436,7 @@ export function StrategyLabView({
             <div className="text-[10px] font-bold tracking-[0.2em] text-[#E10600] uppercase flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5" /> {pick("ÖNE ÇIKAN WHAT-IF SENARYOSU", "FEATURED WHAT-IF SCENARIO")}
             </div>
-            <p className="text-sm text-slate-100 font-medium">{preset.what_if_prompt}</p>
+            <p className="text-sm text-slate-100 font-medium">{isEn ? preset.what_if_prompt_en : preset.what_if_prompt}</p>
           </div>
           {featuredPlan("SOFT") && (
             <div className="space-y-1.5 shrink-0">
@@ -1000,7 +1000,7 @@ export function StrategyLabView({
                 />
               </svg>
               <div className="flex flex-wrap gap-2 mt-2">
-                {activeSimulation.summary_notes.map((note, idx) => (
+                {(isEn ? activeSimulation.summary_notes_en : activeSimulation.summary_notes).map((note, idx) => (
                   <span
                     key={idx}
                     className="text-[11px] bg-white/[0.06] border border-white/10 rounded-full px-3 py-1 text-slate-200"
@@ -1066,14 +1066,14 @@ export function StrategyLabView({
               </button>
               <button
                 type="button"
-                onClick={() => exportStrategyHtmlReport(meta, activeSimulation, calibration, focusResult.pit_stops)}
+                onClick={() => exportStrategyHtmlReport(meta, activeSimulation, calibration, focusResult.pit_stops, isEn)}
                 className="px-3 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/35 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" /> {pick("Rapor İndir (HTML/PDF)", "Export Report (HTML/PDF)")}
               </button>
               <button
                 type="button"
-                onClick={() => exportStrategyMarkdown(meta, activeSimulation, calibration, focusResult.pit_stops)}
+                onClick={() => exportStrategyMarkdown(meta, activeSimulation, calibration, focusResult.pit_stops, isEn)}
                 className="px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-slate-200 text-xs font-semibold flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" /> {pick("Markdown İndir", "Export Markdown")}

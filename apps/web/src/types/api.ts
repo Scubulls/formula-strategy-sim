@@ -54,6 +54,7 @@ export interface PresetRace {
   circuit: string;
   overtake_delta_sec: number;
   what_if_prompt: string;
+  what_if_prompt_en: string;
 }
 
 export interface DriverInfo {
@@ -416,6 +417,7 @@ export interface SimulationResponse {
   rival_reactions: string[];
   runtime_ms: number;
   summary_notes: string[];
+  summary_notes_en: string[];
   explanation?: SimulationExplanation | null;
   unchanged?: UnchangedPlanOdds | null;
   warnings?: SimulationWarning[];
@@ -503,6 +505,8 @@ export interface OllamaHealth {
   model_installed: boolean;
   installed_models: string[];
   error: string | null;
+  /** Set when `error` is the app's own Turkish sentence */
+  error_en?: string | null;
 }
 
 export interface AISettingsPayload {
@@ -699,6 +703,7 @@ export interface WeatherRadarFrame {
   time_local: string;
   weather_code: number | null;
   condition_tr: string;
+  condition_en: string;
   category: "clear" | "cloudy" | "fog" | "drizzle" | "rain" | "storm" | string;
   center: WeatherRadarCenter;
   grid_cloud_pct: number[][];
@@ -721,6 +726,7 @@ export interface TracksideWeatherSummary {
 export interface WeatherRadarResponse {
   race_id: string;
   circuit_name: string;
+  circuit_name_en: string;
   lat: number;
   lon: number;
   race_date: string;
@@ -730,6 +736,7 @@ export interface WeatherRadarResponse {
   grid_size: number;
   radius_km: number;
   source: string;
+  source_en: string;
   is_live_archive: boolean;
   frames: WeatherRadarFrame[];
   trackside_summary: TracksideWeatherSummary | null;
@@ -830,6 +837,7 @@ export interface ContinuationFlagEvent {
   flag_type: "YELLOW" | "VSC" | "SC" | "RED";
   duration_laps: number;
   cause_tr: string;
+  cause_en: string;
   trigger_probability_pct: number;
   session_time_sec: number;
 }
@@ -864,11 +872,13 @@ export interface ContinuationPitEvent {
   new_compound: string;
   pit_loss_sec: number;
   reason_tr: string;
+  reason_en: string;
   session_time_sec: number;
 }
 
 export interface ContinuationHazardAudit {
   circuit_risk_tier: string;
+  circuit_risk_tier_en: string;
   base_race_sc_prob_pct: number;
   base_race_vsc_prob_pct: number;
   weather_multiplier: number;
@@ -878,6 +888,7 @@ export interface ContinuationHazardAudit {
   mc_sc_pct: number;
   mc_red_flag_pct: number;
   explanation_tr: string;
+  explanation_en: string;
 }
 
 export interface ContinuationDriverSummary {
@@ -914,6 +925,7 @@ export interface ContinuationResponse {
   standings: ContinuationDriverSummary[];
   lap_frames: ContinuationLapFrame[];
   notes: string[];
+  notes_en: string[];
   /** Earlier races the expected pace, tyres and pit loss rest on */
   history_races?: number;
   uses_qualifying?: boolean;
@@ -939,6 +951,8 @@ export interface DestructorsIncident {
   status: string;
   severity: "low" | "medium" | "high" | string;
   note: string;
+  /** Missing on a row just added in the browser */
+  note_en?: string;
   estimated?: boolean;
   parts: Record<string, number>;
   total_cost_usd: number;
@@ -970,6 +984,7 @@ export interface DestructorsLedger {
   budget_cap_usd: number;
   is_custom_edited: boolean;
   disclaimer_tr: string;
+  disclaimer_en: string;
   parts: DestructorsPart[];
   incidents: DestructorsIncident[];
   race_columns: string[];
@@ -981,7 +996,7 @@ export interface DestructorsLedger {
     avg_per_race_usd: number;
     race_count: number;
     most_expensive_race: { track: string; cost_usd: number };
-    most_expensive_part: { key: string; label_tr: string; cost_usd: number };
+    most_expensive_part: { key: string; label_tr: string; label_en: string; cost_usd: number };
   };
 }
 

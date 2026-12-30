@@ -161,6 +161,7 @@ class SimulationResponse(BaseModel):
     rival_reactions: list[str] = Field(default_factory=list)
     runtime_ms: float = 0.0
     summary_notes: list[str] = Field(default_factory=list)
+    summary_notes_en: list[str] = Field(default_factory=list)
     explanation: StrategyExplanation | None = None
     unchanged: UnchangedOutcome | None = None
     warnings: list[SimulationWarning] = Field(default_factory=list)
@@ -306,6 +307,7 @@ class ContinuationFlagEvent(BaseModel):
     flag_type: str = Field(pattern="^(YELLOW|VSC|SC|RED)$")
     duration_laps: int
     cause_tr: str
+    cause_en: str
     trigger_probability_pct: float
     session_time_sec: float
 
@@ -346,6 +348,7 @@ class ContinuationPitEvent(BaseModel):
     new_compound: str
     pit_loss_sec: float
     reason_tr: str
+    reason_en: str
     session_time_sec: float
 
 
@@ -353,6 +356,7 @@ class ContinuationHazardAudit(BaseModel):
     """Transparent audit proving flags are calibrated probabilities, not forced randomness."""
 
     circuit_risk_tier: str
+    circuit_risk_tier_en: str
     base_race_sc_prob_pct: float
     base_race_vsc_prob_pct: float
     weather_multiplier: float
@@ -362,6 +366,7 @@ class ContinuationHazardAudit(BaseModel):
     mc_sc_pct: float
     mc_red_flag_pct: float
     explanation_tr: str
+    explanation_en: str
 
 
 class ContinuationDriverSummary(BaseModel):
@@ -403,6 +408,7 @@ class ContinuationResponse(BaseModel):
     standings: list[ContinuationDriverSummary]
     lap_frames: list[ContinuationLapFrame]
     notes: list[str]
+    notes_en: list[str]
     history_races: int = Field(
         default=0, description="Earlier races used for the expected pace, tyres and pit loss."
     )

@@ -41,6 +41,7 @@ Yedek: `Desktop\Apex_yedek.zip` (22 Aralık'tan kurtarılan ilk hâl, sonraki d�
 - `data/processed/race_history.json`: 93 yarışın özeti, git dışı. Silinirse Devam Sim yalnızca inen yarışlardan öğrenir
 - `replay_fill.py`: telemetrisi olmayan bölümlerde araç konumunu tur sürelerinden hesaplar (`estimated: true`)
 - `race_story.py`: Hikâye verisi, pit/lastik kayıtlarını pit çıkış turlarına göre okurken düzeltir
+- Python'ın kullanıcıya yazdığı her cümle iki dildedir: motorda `Text(tr, en)` (`text.py`), API'de `_tr`/`_en` alanları. `tests/test_english_texts.py` eksik İngilizceyi yakalar
 
 Ayarlar 2023–2024 ile seçildi, 2025–2026'daki 37 yarışta ölçüldü (ortalama sıra hatası):
 

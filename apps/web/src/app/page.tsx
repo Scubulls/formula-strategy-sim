@@ -705,7 +705,7 @@ export default function HomePage() {
       lap: ev.lap,
       category: pick("SİM BAYRAK", "SIM FLAG"),
       message: isEn
-        ? `${ev.flag_type} event (Lap probability: ${fmtPct(ev.trigger_probability_pct, 2)})`
+        ? `${ev.cause_en} (Lap probability: ${fmtPct(ev.trigger_probability_pct, 2)})`
         : `${ev.cause_tr} (Tur olasılığı: ${fmtPct(ev.trigger_probability_pct, 2)})`,
       flag: ev.flag_type,
       scope: "Track",
@@ -719,8 +719,8 @@ export default function HomePage() {
     const ev = activeContinuation.flag_events.find(
       (e) => currentLap >= e.lap && currentLap <= e.end_lap
     );
-    return ev?.cause_tr ?? null;
-  }, [activeContinuation, contFlag, currentLap]);
+    return (isEn ? ev?.cause_en : ev?.cause_tr) ?? null;
+  }, [activeContinuation, contFlag, currentLap, isEn]);
 
   const activeWeather = useMemo(() => {
     if (!weatherSamples.length) return null;

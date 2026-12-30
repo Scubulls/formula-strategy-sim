@@ -26,9 +26,11 @@ from f1_data_pipeline.schemas import (
 from f1_data_pipeline.storage import RaceStore
 from f1_data_pipeline.weather_radar import (
     CircuitInfo,
+    add_english_radar_text,
     get_race_weather_radar,
     resolve_circuit_info,
     resolve_race_date,
+    wmo_description_en,
     wmo_description_tr,
 )
 
@@ -55,10 +57,12 @@ __all__ = [
     "calibrate_as_of",
     "calibrate_race",
     "get_race_weather_radar",
+    "add_english_radar_text",
     "ingest_openf1_session",
     "ingest_session",
     "prior_from_history",
     "resolve_circuit_info",
     "resolve_race_date",
+    "wmo_description_en",
     "wmo_description_tr",
 ]

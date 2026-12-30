@@ -43,6 +43,10 @@ ICONIC_PRESETS: dict[str, dict[str, Any]] = {
             "Ferrari 39. turda Charles Leclerc'e Hard yerine Soft/Medium taksaydı "
             "Verstappen'in undercut hamlesine karşı yarışı kazanabilir miydi?"
         ),
+        "what_if_prompt_en": (
+            "If Ferrari had fitted Charles Leclerc with Softs or Mediums instead of Hards on "
+            "lap 39, could he have won against Verstappen's undercut?"
+        ),
     },
     "2022_hungary_Q": {
         "race_id": "2022_hungary_Q",
@@ -54,6 +58,9 @@ ICONIC_PRESETS: dict[str, dict[str, Any]] = {
         "overtake_delta_sec": 1.2,
         "what_if_prompt": (
             "Q2 ve Q3 telemetri karşılaştırması: Russell pole turunu nerede kazandı?"
+        ),
+        "what_if_prompt_en": (
+            "Q2 vs Q3 telemetry: where did Russell win his pole lap?"
         ),
     },
     "2021_abudhabi_R": {
@@ -68,6 +75,10 @@ ICONIC_PRESETS: dict[str, dict[str, Any]] = {
             "Mercedes, Latifi kazası sonrası güvenlik aracı altında Hamilton'ı pite alıp "
             "taze Soft taksaydı son turda pozisyon mücadelesi nasıl sonuçlanırdı?"
         ),
+        "what_if_prompt_en": (
+            "If Mercedes had stopped Hamilton for fresh Softs under the Safety Car after "
+            "Latifi's crash, how would the last-lap fight have ended?"
+        ),
     },
     "2022_monaco_R": {
         "race_id": "2022_monaco_R",
@@ -79,6 +90,9 @@ ICONIC_PRESETS: dict[str, dict[str, Any]] = {
         "overtake_delta_sec": 2.5,
         "what_if_prompt": (
             "Ferrari çift pit hatasını yapmasaydı Leclerc evinde yarışı lider bitirebilir miydi?"
+        ),
+        "what_if_prompt_en": (
+            "Without Ferrari's double-stop mistake, could Leclerc have won his home race?"
         ),
     },
     "2023_bahrain_R": {
@@ -93,6 +107,10 @@ ICONIC_PRESETS: dict[str, dict[str, Any]] = {
             "Yüksek lastik aşınmalı Bahreyn'de alternatif Soft-Hard-Soft stratejisi "
             "Aston Martin veya Ferrari'ye podyum/ikincilik kazandırır mıydı?"
         ),
+        "what_if_prompt_en": (
+            "At high-degradation Bahrain, would a Soft-Hard-Soft strategy have earned "
+            "Aston Martin or Ferrari a podium or second place?"
+        ),
     },
     "2024_britain_R": {
         "race_id": "2024_britain_R",
@@ -105,6 +123,10 @@ ICONIC_PRESETS: dict[str, dict[str, Any]] = {
         "what_if_prompt": (
             "Değişken yağmur koşullarında Norris bir tur erken veya geç Medium/Soft "
             "geçişi yapsaydı Hamilton'ın önünde bitirebilir miydi?"
+        ),
+        "what_if_prompt_en": (
+            "In the changing rain, could Norris have finished ahead of Hamilton by switching to "
+            "Mediums or Softs a lap earlier or later?"
         ),
     },
 }

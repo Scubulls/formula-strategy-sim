@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { compoundLetter, f1Api } from "@/lib/api";
-import { compassDir, formatDateLocalized, useI18n, wmoConditionLabel } from "@/lib/i18n";
+import { compassDir, formatDateLocalized, useI18n } from "@/lib/i18n";
 import type {
   PitStopRecord,
   RaceControlEvent,
@@ -475,7 +475,7 @@ export function WeatherRadarPanel({
             {radar && (
               <div className="text-[8.5px] text-slate-400 flex items-center gap-1 truncate mt-0.5 font-mono">
                 <MapPin className="w-2.5 h-2.5 text-[#E10600] shrink-0" />
-                <span className="truncate">{radar.circuit_name}</span>
+                <span className="truncate">{isEn ? radar.circuit_name_en : radar.circuit_name}</span>
               </div>
             )}
           </div>
@@ -486,7 +486,7 @@ export function WeatherRadarPanel({
             {loading
               ? pick("YÜKLENİYOR", "LOADING")
               : activeFrame
-              ? wmoConditionLabel(activeFrame.weather_code, activeFrame.condition_tr, locale)
+              ? isEn ? activeFrame.condition_en : activeFrame.condition_tr
               : isRainingNow
               ? pick("YAĞIŞLI", "WET")
               : pick("KURU", "DRY")}

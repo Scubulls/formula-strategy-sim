@@ -42,12 +42,14 @@ class CircuitInfo:
     tz_offset_hours: float
     tz_label: str
     aliases: tuple[str, ...] = ()
+    display_name_en: str = ""  # Only where it differs
 
 
 CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="hungaroring",
         display_name="Hungaroring, Budapeşte",
+        display_name_en="Hungaroring, Budapest",
         lat=47.5789,
         lon=19.2486,
         default_race_utc_hour=13,
@@ -78,6 +80,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="silverstone",
         display_name="Silverstone, Birleşik Krallık",
+        display_name_en="Silverstone, United Kingdom",
         lat=52.0786,
         lon=-1.0169,
         default_race_utc_hour=14,
@@ -88,6 +91,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="yas_marina",
         display_name="Yas Marina, Abu Dabi",
+        display_name_en="Yas Marina, Abu Dhabi",
         lat=24.4672,
         lon=54.6031,
         default_race_utc_hour=13,
@@ -98,6 +102,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="shanghai",
         display_name="Shanghai International, Şanghay",
+        display_name_en="Shanghai International, Shanghai",
         lat=31.3389,
         lon=121.2200,
         default_race_utc_hour=7,
@@ -118,6 +123,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="jeddah",
         display_name="Jeddah Corniche, Cidde",
+        display_name_en="Jeddah Corniche, Jeddah",
         lat=21.6319,
         lon=39.1044,
         default_race_utc_hour=17,
@@ -128,6 +134,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="suzuka",
         display_name="Suzuka Circuit, Japonya",
+        display_name_en="Suzuka Circuit, Japan",
         lat=34.8431,
         lon=136.5410,
         default_race_utc_hour=5,
@@ -208,6 +215,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="spa",
         display_name="Spa-Francorchamps, Belçika",
+        display_name_en="Spa-Francorchamps, Belgium",
         lat=50.4372,
         lon=5.9714,
         default_race_utc_hour=13,
@@ -218,6 +226,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="zandvoort",
         display_name="Circuit Zandvoort, Hollanda",
+        display_name_en="Circuit Zandvoort, Netherlands",
         lat=52.3888,
         lon=4.5409,
         default_race_utc_hour=13,
@@ -238,6 +247,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="baku",
         display_name="Baku City Circuit, Bakü",
+        display_name_en="Baku City Circuit, Baku",
         lat=40.3725,
         lon=49.8533,
         default_race_utc_hour=11,
@@ -248,6 +258,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="singapore",
         display_name="Marina Bay, Singapur",
+        display_name_en="Marina Bay, Singapore",
         lat=1.2914,
         lon=103.8640,
         default_race_utc_hour=12,
@@ -298,6 +309,7 @@ CIRCUITS: tuple[CircuitInfo, ...] = (
     CircuitInfo(
         key="lusail",
         display_name="Lusail International, Katar",
+        display_name_en="Lusail International, Qatar",
         lat=25.4900,
         lon=51.4542,
         default_race_utc_hour=16,
@@ -330,35 +342,48 @@ PRESET_RACE_DATES: dict[str, str] = {
     "2026_abu_dhabi_R": "2026-12-06",
 }
 
-WMO_TR: dict[int, tuple[str, str]] = {
-    0: ("Açık", "clear"),
-    1: ("Az Bulutlu", "clear"),
-    2: ("Parçalı Bulutlu", "cloudy"),
-    3: ("Kapalı / Çok Bulutlu", "cloudy"),
-    45: ("Sisli", "fog"),
-    48: ("Kırağılı Sis", "fog"),
-    51: ("Hafif Çiseleme", "drizzle"),
-    53: ("Orta Çiseleme", "drizzle"),
-    55: ("Yoğun Çiseleme", "drizzle"),
-    56: ("Hafif Dondurucu Çiseleme", "drizzle"),
-    57: ("Yoğun Dondurucu Çiseleme", "drizzle"),
-    61: ("Hafif Yağmur", "rain"),
-    63: ("Orta Yağmur", "rain"),
-    65: ("Şiddetli Yağmur", "rain"),
-    66: ("Hafif Dondurucu Yağmur", "rain"),
-    67: ("Şiddetli Dondurucu Yağmur", "rain"),
-    71: ("Hafif Kar", "rain"),
-    73: ("Orta Kar", "rain"),
-    75: ("Yoğun Kar", "rain"),
-    77: ("Kar Taneleri", "rain"),
-    80: ("Hafif Sağanak", "rain"),
-    81: ("Orta Sağanak", "rain"),
-    82: ("Şiddetli Sağanak", "storm"),
-    85: ("Hafif Kar Sağanağı", "rain"),
-    86: ("Yoğun Kar Sağanağı", "rain"),
-    95: ("Gök Gürültülü Fırtına", "storm"),
-    96: ("Dolu ile Fırtına", "storm"),
-    99: ("Şiddetli Dolu Fırtınası", "storm"),
+# Weather code: Turkish label, English label, category
+WMO_LABELS: dict[int, tuple[str, str, str]] = {
+    0: ("Açık", "Clear", "clear"),
+    1: ("Az Bulutlu", "Mostly Clear", "clear"),
+    2: ("Parçalı Bulutlu", "Partly Cloudy", "cloudy"),
+    3: ("Kapalı / Çok Bulutlu", "Overcast", "cloudy"),
+    45: ("Sisli", "Fog", "fog"),
+    48: ("Kırağılı Sis", "Rime Fog", "fog"),
+    51: ("Hafif Çiseleme", "Light Drizzle", "drizzle"),
+    53: ("Orta Çiseleme", "Moderate Drizzle", "drizzle"),
+    55: ("Yoğun Çiseleme", "Dense Drizzle", "drizzle"),
+    56: ("Hafif Dondurucu Çiseleme", "Freezing Drizzle", "drizzle"),
+    57: ("Yoğun Dondurucu Çiseleme", "Heavy Freezing Drizzle", "drizzle"),
+    61: ("Hafif Yağmur", "Light Rain", "rain"),
+    63: ("Orta Yağmur", "Moderate Rain", "rain"),
+    65: ("Şiddetli Yağmur", "Heavy Rain", "rain"),
+    66: ("Hafif Dondurucu Yağmur", "Freezing Rain", "rain"),
+    67: ("Şiddetli Dondurucu Yağmur", "Heavy Freezing Rain", "rain"),
+    71: ("Hafif Kar", "Light Snow", "rain"),
+    73: ("Orta Kar", "Moderate Snow", "rain"),
+    75: ("Yoğun Kar", "Heavy Snow", "rain"),
+    77: ("Kar Taneleri", "Snow Grains", "rain"),
+    80: ("Hafif Sağanak", "Light Showers", "rain"),
+    81: ("Orta Sağanak", "Moderate Showers", "rain"),
+    82: ("Şiddetli Sağanak", "Heavy Showers", "storm"),
+    85: ("Hafif Kar Sağanağı", "Light Snow Showers", "rain"),
+    86: ("Yoğun Kar Sağanağı", "Heavy Snow Showers", "rain"),
+    95: ("Gök Gürültülü Fırtına", "Thunderstorm", "storm"),
+    96: ("Dolu ile Fırtına", "Hail Storm", "storm"),
+    99: ("Şiddetli Dolu Fırtınası", "Severe Hail Storm", "storm"),
+}
+
+
+WMO_OTHER = ("Değişken Bulutlu", "Variable Clouds", "cloudy")
+
+SOURCE_ARCHIVE = "Open-Meteo ERA5 Arşiv + FIA Pist Sensörü"
+SOURCE_FORECAST = "Open-Meteo Tahmin Modeli + FIA Pist Sensörü"
+SOURCE_OFFLINE = "FIA Pist Sensörü (Çevrimdışı Yedek)"
+SOURCES_EN = {
+    SOURCE_ARCHIVE: "Open-Meteo ERA5 Archive + FIA Trackside Sensor",
+    SOURCE_FORECAST: "Open-Meteo Forecast Model + FIA Trackside Sensor",
+    SOURCE_OFFLINE: "FIA Trackside Sensor (Offline Fallback)",
 }
 
 
@@ -374,7 +399,25 @@ def wmo_description_tr(code: int | None) -> tuple[str, str]:
     """Return Turkish meteorological label and broad category for a WMO code."""
     if code is None:
         return ("Bilinmiyor", "cloudy")
-    return WMO_TR.get(int(code), ("Değişken Bulutlu", "cloudy"))
+    label_tr, _, category = WMO_LABELS.get(int(code), WMO_OTHER)
+    return label_tr, category
+
+
+def wmo_description_en(code: int | None) -> str:
+    """Return the English label for a WMO code."""
+    return "Unknown" if code is None else WMO_LABELS.get(int(code), WMO_OTHER)[1]
+
+
+def add_english_radar_text(radar: dict[str, Any]) -> dict[str, Any]:
+    """Fill the English texts of a radar in place: files cached earlier hold only Turkish ones."""
+    name = str(radar.get("circuit_name") or "")
+    names_en = {c.display_name: c.display_name_en for c in CIRCUITS if c.display_name_en}
+    radar.setdefault("circuit_name_en", names_en.get(name, name))
+    source = str(radar.get("source") or "")
+    radar.setdefault("source_en", SOURCES_EN.get(source, source))
+    for frame in radar.get("frames") or []:
+        frame.setdefault("condition_en", wmo_description_en(frame.get("weather_code")))
+    return radar
 
 
 def resolve_circuit_info(
@@ -693,6 +736,7 @@ def _build_offline_fallback(
                 "time_local": _format_local_hhmm(h, circuit.tz_offset_hours),
                 "weather_code": 61 if is_rain else (2 if cloud_est > 45 else 0),
                 "condition_tr": "Yağışlı (Pist Sensörü)" if is_rain else "Kuru (Pist Sensörü)",
+                "condition_en": "Rain (Trackside Sensor)" if is_rain else "Dry (Trackside Sensor)",
                 "category": "rain" if is_rain else ("cloudy" if cloud_est > 45 else "clear"),
                 "center": {
                     "temp_c": _safe_float(pt.get("air_temp"), 1),
@@ -728,13 +772,13 @@ def get_race_weather_radar(
         cached = json.loads(cache_path.read_text(encoding="utf-8"))
         cached["trackside_summary"] = summary
         cached["trackside_timeline"] = timeline
-        return cached
+        return add_english_radar_text(cached)
 
     circuit = resolve_circuit_info(meta.gp, meta.circuit_name, meta.event_name)
     race_date = resolve_race_date(meta, catalog_dir=catalog_dir)
 
     grid_data: list[dict[str, Any]] | None = None
-    source_label = "Open-Meteo ERA5 Arşiv + FIA Pist Sensörü"
+    source_label = SOURCE_ARCHIVE
     is_live_archive = False
 
     try:
@@ -749,7 +793,7 @@ def get_race_weather_radar(
             )
             if grid_data is not None:
                 is_live_archive = True
-                source_label = "Open-Meteo Tahmin Modeli + FIA Pist Sensörü"
+                source_label = SOURCE_FORECAST
     except Exception:
         grid_data = None
 
@@ -758,7 +802,7 @@ def get_race_weather_radar(
     else:
         race_start_utc_hour = circuit.default_race_utc_hour
         frames = _build_offline_fallback(circuit, timeline)
-        source_label = "FIA Pist Sensörü (Çevrimdışı Yedek)"
+        source_label = SOURCE_OFFLINE
 
     payload: dict[str, Any] = {
         "race_id": race_id,
@@ -778,6 +822,7 @@ def get_race_weather_radar(
         "trackside_timeline": timeline,
     }
 
+    add_english_radar_text(payload)
     if is_live_archive:
         cache_payload = {k: v for k, v in payload.items() if k not in ("trackside_summary", "trackside_timeline")}
         cache_path.write_text(json.dumps(cache_payload, ensure_ascii=False, indent=2), encoding="utf-8")

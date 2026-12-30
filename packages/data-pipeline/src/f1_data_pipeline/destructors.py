@@ -33,8 +33,28 @@ DEFAULT_PARTS: list[dict[str, Any]] = [
 ]
 
 
+NOTE_FIRST_LAP = "İlk tur / start kazası tahmini (düzenlenebilir)"
+NOTE_MID_RACE = "Yarış ortası kaza / hasar tahmini (düzenlenebilir)"
+NOTE_LATE_MECHANICAL = "Geç tur mekanik / vites kutusu arızası tahmini (düzenlenebilir)"
+NOTE_LATE_CONTACT = "Geç tur temas / fren & taban hasarı tahmini (düzenlenebilir)"
+# Saved ledgers hold the Turkish note, so the English one is looked up when a ledger is read
+NOTES_EN = {
+    NOTE_FIRST_LAP: "Estimated opening-lap / start crash (editable)",
+    NOTE_MID_RACE: "Estimated mid-race crash / damage (editable)",
+    NOTE_LATE_MECHANICAL: "Estimated late mechanical / gearbox failure (editable)",
+    NOTE_LATE_CONTACT: "Estimated late contact / brake & floor damage (editable)",
+}
+
+
 def _default_parts_copy() -> list[dict[str, Any]]:
     return [dict(p) for p in DEFAULT_PARTS]
+
+
+def _part_label(part: dict[str, Any], lang: str) -> str:
+    """Name of a part in the given language; edited ledgers may lack the English one."""
+    if lang == "en" and part.get("label_en"):
+        return str(part["label_en"])
+    return str(part.get("label_tr", part["key"]))
 
 
 def _safe_int(value: Any, default: int = 0) -> int:
@@ -43,6 +63,16 @@ def _safe_int(value: Any, default: int = 0) -> int:
         return int(f) if math.isfinite(f) else default
     except (TypeError, ValueError):
         return default
+
+
+def _incident_headers(parts: list[dict[str, Any]], lang: str, total: str) -> list[str]:
+    lead = (
+        ["Round", "Race", "Team", "Driver", "Lap", "Status"]
+        if lang == "en"
+        else ["Round", "Yarış", "Takım", "Pilot", "Tur", "Durum"]
+    )
+    note = "Note" if lang == "en" else "Not"
+    return [*lead, *(_part_label(p, lang) for p in parts), total, note]
 
 
 def _incident_cost(parts_qty: dict[str, int], price_map: dict[str, int]) -> int:
@@ -129,19 +159,19 @@ class DestructorsLedgerStore:
             status_label = "DNS" if ("DNS" in pos_str or "DNS" in ret_str) else "DNF"
             if lap_ret <= 2:
                 severity = "high"
-                note = "İlk tur / start kazası tahmini (düzenlenebilir)"
+                note = NOTE_FIRST_LAP
                 dmg = {"front_wing": 1, "suspension": 1, "floor": 1, "wheel": 1}
             elif lap_ret < max(5, int(total_laps * 0.55)):
                 severity = "medium"
-                note = "Yarış ortası kaza / hasar tahmini (düzenlenebilir)"
+                note = NOTE_MID_RACE
                 dmg = {"floor": 1, "front_wing": 1, "sidepod": 1}
             else:
                 severity = "low"
                 if idx % 2 == 0:
-                    note = "Geç tur mekanik / vites kutusu arızası tahmini (düzenlenebilir)"
+                    note = NOTE_LATE_MECHANICAL
                     dmg = {"gearbox": 1}
                 else:
-                    note = "Geç tur temas / fren & taban hasarı tahmini (düzenlenebilir)"
+                    note = NOTE_LATE_CONTACT
                     dmg = {"brakes": 1, "floor": 1}
 
             incidents.append(
@@ -175,6 +205,7 @@ class DestructorsLedgerStore:
         parts = raw.get("parts") or _default_parts_copy()
         price_map = {str(p["key"]): max(0, _safe_int(p.get("unit_cost_usd"), 0)) for p in parts}
         part_label_map = {str(p["key"]): str(p.get("label_tr", p["key"])) for p in parts}
+        part_label_map_en = {str(p["key"]): _part_label(p, "en") for p in parts}
 
         incidents_raw = raw.get("incidents") or []
         try:
@@ -203,6 +234,7 @@ class DestructorsLedgerStore:
         total_cost = 0
 
         for inc in incidents_raw:
+            note = str(inc.get("note") or "")
             track = str(inc.get("track") or "Unknown").strip()
             if track and track not in race_cols_set:
                 race_cols.append(track)
@@ -228,7 +260,8 @@ class DestructorsLedgerStore:
                     "lap_retired": _safe_int(inc.get("lap_retired"), 0),
                     "status": str(inc.get("status") or "DNF"),
                     "severity": str(inc.get("severity") or "medium"),
-                    "note": str(inc.get("note") or ""),
+                    "note": note,
+                    "note_en": NOTES_EN.get(note, note),
                     "estimated": bool(inc.get("estimated", False)),
                     "parts": clean_parts,
                     "total_cost_usd": cost,
@@ -296,6 +329,10 @@ class DestructorsLedgerStore:
                 "Kaza kayıtları gerçek DNF/DNS yarış sonuçlarından otomatik oluşturulmuş tahmini başlangıç "
                 "verileridir. Her parçanın adedini ve birim maliyetini doğrudan düzenleyip kaydedebilirsiniz."
             ),
+            "disclaimer_en": (
+                "Default part unit costs and DNF-seeded damage entries are editable baseline estimates for "
+                "interactive modeling — not official FIA or team financial disclosures."
+            ),
             "parts": parts,
             "incidents": enriched_incidents,
             "race_columns": race_cols,
@@ -310,6 +347,7 @@ class DestructorsLedgerStore:
                 "most_expensive_part": {
                     "key": most_exp_part_k,
                     "label_tr": part_label_map.get(most_exp_part_k, most_exp_part_k),
+                    "label_en": part_label_map_en.get(most_exp_part_k, most_exp_part_k),
                     "cost_usd": most_exp_part_v,
                 },
             },
@@ -343,8 +381,12 @@ class DestructorsLedgerStore:
             path.unlink()
         return self.get_ledger(year)
 
-    def export_excel_bytes(self, year: int) -> bytes:
+    def export_excel_bytes(self, year: int, lang: str = "tr") -> bytes:
         data = self.get_ledger(year)
+
+        def _t(tr: str, en: str) -> str:
+            return en if lang == "en" else tr
+
         wb = Workbook()
 
         hdr_fill = PatternFill(start_color="E10600", end_color="E10600", fill_type="solid")
@@ -367,10 +409,17 @@ class DestructorsLedgerStore:
                 max_len = max((len(str(c.value or "")) for c in col), default=8)
                 ws.column_dimensions[get_column_letter(col[0].column)].width = min(40, max(10, max_len + 3))
 
-        # Sheet 1: Takim_Ozeti
+        # Sheet 1: teams
         ws1 = wb.active
-        ws1.title = "Takim_Ozeti"
-        _style_header(ws1, ["Sıra", "Takım", "Kaza/Hasar Sayısı", "Toplam Maliyet (USD)", "Yarış Başı Ort. (USD)", "Bütçe Sınırı (%)"])
+        ws1.title = _t("Takim_Ozeti", "Team_Summary")
+        _style_header(ws1, [
+            _t("Sıra", "Rank"),
+            _t("Takım", "Team"),
+            _t("Kaza/Hasar Sayısı", "Crashes/Damage"),
+            _t("Toplam Maliyet (USD)", "Total Cost (USD)"),
+            _t("Yarış Başı Ort. (USD)", "Avg per Race (USD)"),
+            _t("Bütçe Sınırı (%)", "Budget Cap (%)"),
+        ])
         for row in data["team_standings"]:
             ws1.append([
                 row["rank"],
@@ -384,7 +433,7 @@ class DestructorsLedgerStore:
             ws1.cell(r_idx, 4).number_format = usd_fmt
             ws1.cell(r_idx, 5).number_format = usd_fmt
             ws1.cell(r_idx, 6).number_format = pct_fmt
-        ws1.append(["", "TOPLAM", data["season_totals"]["total_incidents"], data["season_totals"]["total_cost_usd"], data["season_totals"]["avg_per_race_usd"], ""])
+        ws1.append(["", _t("TOPLAM", "TOTAL"), data["season_totals"]["total_incidents"], data["season_totals"]["total_cost_usd"], data["season_totals"]["avg_per_race_usd"], ""])
         tot_r = ws1.max_row
         for c in range(1, 6):
             ws1.cell(tot_r, c).font = bold_font
@@ -392,9 +441,16 @@ class DestructorsLedgerStore:
         ws1.cell(tot_r, 5).number_format = usd_fmt
         _autosize(ws1)
 
-        # Sheet 2: Pilot_Siralamasi
-        ws2 = wb.create_sheet("Pilot_Siralamasi")
-        _style_header(ws2, ["Sıra", "Pilot", "Takım", "Olay Sayısı", "Toplam Maliyet (USD)", "Yarış Başı Ort. (USD)"])
+        # Sheet 2: drivers
+        ws2 = wb.create_sheet(_t("Pilot_Siralamasi", "Driver_Ranking"))
+        _style_header(ws2, [
+            _t("Sıra", "Rank"),
+            _t("Pilot", "Driver"),
+            _t("Takım", "Team"),
+            _t("Olay Sayısı", "Incidents"),
+            _t("Toplam Maliyet (USD)", "Total Cost (USD)"),
+            _t("Yarış Başı Ort. (USD)", "Avg per Race (USD)"),
+        ])
         for row in data["driver_standings"]:
             ws2.append([
                 row["rank"],
@@ -409,10 +465,15 @@ class DestructorsLedgerStore:
             ws2.cell(r_idx, 6).number_format = usd_fmt
         _autosize(ws2)
 
-        # Sheet 3: Yaris_Matrisi (Teams x GPs pivot)
-        ws3 = wb.create_sheet("Yaris_Matrisi")
+        # Sheet 3: teams x races
+        ws3 = wb.create_sheet(_t("Yaris_Matrisi", "Race_Matrix"))
         r_cols = data["race_columns"]
-        _style_header(ws3, ["Takım", *r_cols, "TOPLAM (USD)", "ORT/YARIŞ (USD)"])
+        _style_header(ws3, [
+            _t("Takım", "Team"),
+            *r_cols,
+            _t("TOPLAM (USD)", "TOTAL (USD)"),
+            _t("ORT/YARIŞ (USD)", "AVG/RACE (USD)"),
+        ])
         for row in data["team_standings"]:
             vals = [row["race_costs"].get(gp, 0) for gp in r_cols]
             ws3.append([row["team"], *vals, row["total_cost_usd"], row["avg_per_race_usd"]])
@@ -421,11 +482,13 @@ class DestructorsLedgerStore:
                 ws3.cell(r_idx, c_i).number_format = usd_fmt
         _autosize(ws3)
 
-        # Sheet 4: Kaza_ve_Parca_Detay
-        ws4 = wb.create_sheet("Kaza_ve_Parca_Detay")
+        # Sheet 4: incidents and their parts
+        ws4 = wb.create_sheet(_t("Kaza_ve_Parca_Detay", "Incidents_and_Parts"))
         part_keys = [p["key"] for p in data["parts"]]
-        part_headers = [p["label_tr"] for p in data["parts"]]
-        _style_header(ws4, ["Round", "Yarış", "Takım", "Pilot", "Tur", "Durum", *part_headers, "Toplam (USD)", "Not"])
+        note_key = "note_en" if lang == "en" else "note"
+        _style_header(
+            ws4, _incident_headers(data["parts"], lang, _t("Toplam (USD)", "Total (USD)"))
+        )
         for inc in data["incidents"]:
             ws4.append([
                 inc["round"],
@@ -436,16 +499,21 @@ class DestructorsLedgerStore:
                 inc["status"],
                 *[inc["parts"].get(pk, 0) for pk in part_keys],
                 inc["total_cost_usd"],
-                inc["note"],
+                inc[note_key],
             ])
             ws4.cell(ws4.max_row, 7 + len(part_keys)).number_format = usd_fmt
         _autosize(ws4)
 
-        # Sheet 5: Parca_Birim_Fiyatlari
-        ws5 = wb.create_sheet("Parca_Birim_Fiyatlari")
-        _style_header(ws5, ["Parça Kodu", "Parça (TR)", "Part (EN)", "Birim Maliyet (USD)"])
+        # Sheet 5: unit prices
+        ws5 = wb.create_sheet(_t("Parca_Birim_Fiyatlari", "Part_Unit_Prices"))
+        _style_header(ws5, [
+            _t("Parça Kodu", "Part Code"),
+            _t("Parça (TR)", "Part (TR)"),
+            "Part (EN)",
+            _t("Birim Maliyet (USD)", "Unit Cost (USD)"),
+        ])
         for p in data["parts"]:
-            ws5.append([p["key"], p["label_tr"], p["label_en"], p["unit_cost_usd"]])
+            ws5.append([p["key"], _part_label(p, "tr"), _part_label(p, "en"), p["unit_cost_usd"]])
             ws5.cell(ws5.max_row, 4).number_format = usd_fmt
         _autosize(ws5)
 
@@ -453,13 +521,15 @@ class DestructorsLedgerStore:
         wb.save(buf)
         return buf.getvalue()
 
-    def export_csv_bytes(self, year: int) -> bytes:
+    def export_csv_bytes(self, year: int, lang: str = "tr") -> bytes:
         data = self.get_ledger(year)
         part_keys = [p["key"] for p in data["parts"]]
-        part_headers = [p["label_tr"] for p in data["parts"]]
+        note_key = "note_en" if lang == "en" else "note"
         out = io.StringIO()
         writer = csv.writer(out)
-        writer.writerow(["Round", "Yarış", "Takım", "Pilot", "Tur", "Durum", *part_headers, "Toplam_USD", "Not"])
+        writer.writerow(
+            _incident_headers(data["parts"], lang, "Total_USD" if lang == "en" else "Toplam_USD")
+        )
         for inc in data["incidents"]:
             writer.writerow([
                 inc["round"],
@@ -470,6 +540,6 @@ class DestructorsLedgerStore:
                 inc["status"],
                 *[inc["parts"].get(pk, 0) for pk in part_keys],
                 inc["total_cost_usd"],
-                inc["note"],
+                inc[note_key],
             ])
         return out.getvalue().encode("utf-8-sig")

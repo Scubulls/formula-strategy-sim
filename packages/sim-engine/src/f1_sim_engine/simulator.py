@@ -31,6 +31,7 @@ from f1_sim_engine.racecraft import (
     bunch_field,
     resolve_traffic,
 )
+from f1_sim_engine.text import Text
 
 # Cars that cover 90% of the distance are classified (sporting regulations)
 CLASSIFIED_SHARE = 0.9
@@ -930,30 +931,65 @@ class CounterfactualRaceSimulator:
                 unchanged_focus.podium_prob = mc_unchanged.podium_probability
                 unchanged_focus.points_prob = mc_unchanged.points_probability
         notes = [
-            f"{focus}: Değişikliksiz simülasyon P{focus_res.baseline_finish_position or '?'}"
-            f" → Bu senaryo P{focus_res.simulated_finish_position}"
-            f" (gerçek yarış P{focus_res.actual_finish_position or '?'})"
+            Text(
+                f"{focus}: Değişikliksiz simülasyon P{focus_res.baseline_finish_position or '?'}"
+                f" → Bu senaryo P{focus_res.simulated_finish_position}"
+                f" (gerçek yarış P{focus_res.actual_finish_position or '?'})",
+                f"{focus}: Unchanged simulation P{focus_res.baseline_finish_position or '?'}"
+                f" → This scenario P{focus_res.simulated_finish_position}"
+                f" (real race P{focus_res.actual_finish_position or '?'})",
+            )
         ]
         if focus_res.delta_vs_baseline_sec is not None:
             if abs(focus_res.delta_vs_baseline_sec) < 0.005:
-                notes.append("Değişikliğin yarış süresine etkisi yok")
-            else:
-                direction = "daha hızlı" if focus_res.delta_vs_baseline_sec < 0 else "daha yavaş"
                 notes.append(
-                    f"Değişikliğin etkisi: {focus_res.delta_vs_baseline_sec:+.2f}s ({direction})"
+                    Text(
+                        "Değişikliğin yarış süresine etkisi yok",
+                        "The change has no effect on race time",
+                    )
+                )
+            else:
+                delta = f"{focus_res.delta_vs_baseline_sec:+.2f}s"
+                gained = focus_res.delta_vs_baseline_sec < 0
+                notes.append(
+                    Text(
+                        f"Değişikliğin etkisi: {delta} ({'daha hızlı' if gained else 'daha yavaş'})",
+                        f"Effect of the change: {delta} ({'faster' if gained else 'slower'})",
+                    )
                 )
         if focus_res.traffic_loss_sec > 0.5:
-            notes.append(f"Kirli hava / DRS treni kaybı: +{focus_res.traffic_loss_sec:.2f}s")
+            notes.append(
+                Text(
+                    f"Kirli hava / DRS treni kaybı: +{focus_res.traffic_loss_sec:.2f}s",
+                    f"Dirty air / DRS train loss: +{focus_res.traffic_loss_sec:.2f}s",
+                )
+            )
         if eng.aero_trim != "balanced" or eng.push_mode != "balanced" or eng.fuel_load_kg != 105.0:
             notes.append(
-                f"Ayar: Aero={eng.aero_trim}, Mod={eng.push_mode}, Yakıt={eng.fuel_load_kg:.0f}kg"
+                Text(
+                    f"Ayar: Aero={eng.aero_trim}, Mod={eng.push_mode}, Yakıt={eng.fuel_load_kg:.0f}kg",
+                    f"Setup: Aero={eng.aero_trim}, Mode={eng.push_mode}, Fuel={eng.fuel_load_kg:.0f}kg",
+                )
             )
         if eng.pit_crew_delta_sec != 0.0:
-            notes.append(f"Pit ekibi farkı: {eng.pit_crew_delta_sec:+.1f}s")
+            notes.append(
+                Text(
+                    f"Pit ekibi farkı: {eng.pit_crew_delta_sec:+.1f}s",
+                    f"Pit crew difference: {eng.pit_crew_delta_sec:+.1f}s",
+                )
+            )
         if eng.inject_sc_lap is not None:
-            notes.append(f"Özel Güvenlik Aracı: Tur {eng.inject_sc_lap}–{eng.inject_sc_lap + 2}")
+            sc_laps = f"{eng.inject_sc_lap}–{eng.inject_sc_lap + 2}"
+            notes.append(
+                Text(f"Özel Güvenlik Aracı: Tur {sc_laps}", f"Custom Safety Car: Laps {sc_laps}")
+            )
         if rival_reactions:
-            notes.append(f"{len(rival_reactions)} rakip undercut savunması tetiklendi.")
+            notes.append(
+                Text(
+                    f"{len(rival_reactions)} rakip undercut savunması tetiklendi.",
+                    f"Rival undercut covers triggered: {len(rival_reactions)}.",
+                )
+            )
 
         runtime_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return SimulationResponse(
@@ -967,7 +1003,8 @@ class CounterfactualRaceSimulator:
             monte_carlo=mc_summary,
             rival_reactions=rival_reactions,
             runtime_ms=runtime_ms,
-            summary_notes=notes,
+            summary_notes=[n.tr for n in notes],
+            summary_notes_en=[n.en for n in notes],
             explanation=(
                 self._explain(
                     focus_res.delta_vs_baseline_sec, parts[focus], unchanged_parts[focus]

@@ -372,10 +372,12 @@ def create_app(
 
     @app.get("/api/v1/destructors/{year}/export")
     def export_destructors_ledger(
-        year: int, format: str = Query(default="xlsx", pattern="^(xlsx|csv)$")
+        year: int,
+        format: str = Query(default="xlsx", pattern="^(xlsx|csv)$"),
+        lang: str = Query(default="tr", pattern="^(tr|en)$"),
     ) -> Response:
         if format == "csv":
-            data = destructors.export_csv_bytes(year)
+            data = destructors.export_csv_bytes(year, lang)
             return Response(
                 content=data,
                 media_type="text/csv; charset=utf-8",
@@ -383,7 +385,7 @@ def create_app(
                     "Content-Disposition": f'attachment; filename="f1_strategy_sim_destructors_{year}.csv"'
                 },
             )
-        data = destructors.export_excel_bytes(year)
+        data = destructors.export_excel_bytes(year, lang)
         return Response(
             content=data,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -393,9 +395,11 @@ def create_app(
         )
 
     @app.get("/api/v1/ai/export-unsloth-dataset")
-    async def export_unsloth_dataset() -> Response:
+    async def export_unsloth_dataset(
+        lang: str = Query(default="tr", pattern="^(tr|en)$"),
+    ) -> Response:
         jsonl_text, count = await asyncio.to_thread(
-            build_unsloth_jsonl, store, resolved_catalog_dir, destructors
+            build_unsloth_jsonl, store, resolved_catalog_dir, destructors, lang
         )
         return Response(
             content=jsonl_text.encode("utf-8"),

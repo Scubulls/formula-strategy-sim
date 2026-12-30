@@ -19,6 +19,8 @@ ALL_DATA = (HUNGARY, AUSTRALIA, ABU_DHABI, SEASON_2024)
 NEEDS_DATA: dict[str, tuple[Path, ...]] = {
     "test_continuation.py": ALL_DATA,
     "test_api_game_mode.py": (HUNGARY,),
+    "test_english_texts_of_real_simulations": ALL_DATA,
+    "test_english_chat_and_exports": ALL_DATA,
     "test_destructors_ledger_seed_edit_and_excel_export": (SEASON_2024,),
     "test_qualifying_analytics_and_championship_sim": (SEASON_2024,),
     "test_battle_comparison_includes_corner_breakdown": (HUNGARY,),

@@ -242,13 +242,13 @@ export function DestructorsLedgerView() {
           </div>
 
           <a
-            href={f1Api.destructorsExportUrl(year, "xlsx")}
+            href={f1Api.destructorsExportUrl(year, "xlsx", isEn ? "en" : "tr")}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
           >
             <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
           </a>
           <a
-            href={f1Api.destructorsExportUrl(year, "csv")}
+            href={f1Api.destructorsExportUrl(year, "csv", isEn ? "en" : "tr")}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold"
           >
             <Download className="w-3.5 h-3.5" /> CSV
@@ -313,9 +313,7 @@ export function DestructorsLedgerView() {
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3.5 py-2 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <span>
             ℹ️{" "}
-            {isEn
-              ? "Default part unit costs and DNF-seeded damage entries are editable baseline estimates for interactive modeling — not official FIA or team financial disclosures."
-              : ledger.disclaimer_tr}
+            {isEn ? ledger.disclaimer_en : ledger.disclaimer_tr}
             {ledger.is_custom_edited && (
               <strong className="ml-2 text-emerald-300">
                 • {pick("Özel düzenlemeleriniz kayıtlı", "Custom edits saved")}
@@ -368,8 +366,7 @@ export function DestructorsLedgerView() {
             </div>
             <div className="text-lg font-bold text-sky-300 mt-1 truncate">
               {isEn
-                ? ledger.parts.find((p) => p.key === ledger.season_totals.most_expensive_part.key)?.label_en ??
-                  ledger.season_totals.most_expensive_part.label_tr
+                ? ledger.season_totals.most_expensive_part.label_en
                 : ledger.season_totals.most_expensive_part.label_tr}
             </div>
             <div className="text-[10px] font-mono text-slate-400 mt-0.5">
@@ -673,7 +670,7 @@ export function DestructorsLedgerView() {
                     <span className="text-[10px] font-mono text-amber-300">
                       {lapTag(inc.lap_retired)} • {inc.status}
                     </span>
-                    <span className="text-[10px] text-slate-500">{inc.note}</span>
+                    <span className="text-[10px] text-slate-500">{isEn ? inc.note_en ?? inc.note : inc.note}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-amber-300 text-xs">

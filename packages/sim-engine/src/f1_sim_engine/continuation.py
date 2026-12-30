@@ -53,6 +53,7 @@ from f1_sim_engine.racecraft import (
 )
 from f1_sim_engine.retirement import retirement_probability
 from f1_sim_engine.simulator import RaceBaselineState, _compound_delta, neutral_lap_loss
+from f1_sim_engine.text import NO_TEXT, Text
 
 DRY_COMPOUNDS = DRY
 WET_COMPOUNDS = ("INTERMEDIATE", "WET")
@@ -75,6 +76,14 @@ class CircuitHazardProfile:
     red_share_of_sc: float  # Conditional P(RED | severe SC)
     aliases: tuple[str, ...]
 
+    @property
+    def tier_en(self) -> str:
+        return {"Düşük": "Low", "Orta": "Medium", "Yüksek": "High"}[self.tier]
+
+
+SECOND_COMPOUND_RULE = Text(
+    "Zorunlu FIA 2. kuru hamur kuralı", "Mandatory FIA second dry compound rule"
+)
 
 CIRCUIT_HAZARD_PROFILES: tuple[CircuitHazardProfile, ...] = (
     # High risk (street/walls/gravel/variable weather)
@@ -523,26 +532,37 @@ def _decide_ai_pit(
     stop_loss: float,
     hesitation: float,
     rival_just_pitted_near: bool,
-) -> tuple[str | None, str]:
+) -> tuple[str | None, Text]:
     """Pit decision of a car without a user plan. The Monte Carlo follows the same rules."""
     remaining = total_laps - lap
     if remaining < MIN_LAPS_AFTER_STOP:
-        return None, ""
+        return None, NO_TEXT
 
     # 1. Weather crossover
     if rain_mm >= 2.8 and compound != "WET":
-        return "WET", f"Şiddetli yağış ({rain_mm:.1f} mm/sa) → Wet geçişi"
+        return "WET", Text(
+            f"Şiddetli yağış ({rain_mm:.1f} mm/sa) → Wet geçişi",
+            f"Heavy rain ({rain_mm:.1f} mm/h) → switch to Wets",
+        )
     if 0.65 <= rain_mm < 2.8 and compound not in WET_COMPOUNDS:
-        return "INTERMEDIATE", f"Islak zemin ({rain_mm:.1f} mm/sa) → Intermediate geçişi"
+        return "INTERMEDIATE", Text(
+            f"Islak zemin ({rain_mm:.1f} mm/sa) → Intermediate geçişi",
+            f"Wet track ({rain_mm:.1f} mm/h) → switch to Intermediates",
+        )
     if rain_mm >= 0.65:
         if tyre_life <= 20.0 and remaining >= 6:
             nxt = "WET" if rain_mm >= 2.8 else "INTERMEDIATE"
-            return nxt, f"Islak lastik ömrü kritik (%{tyre_life:.0f}) → {nxt}"
-        return None, ""
+            return nxt, Text(
+                f"Islak lastik ömrü kritik (%{tyre_life:.0f}) → {nxt}",
+                f"Wet tyre life critical ({tyre_life:.0f}%) → {nxt}",
+            )
+        return None, NO_TEXT
     mask = _rule_mask(used_compounds)
     nxt = DRY_COMPOUNDS[plan.choice[lap, mask]]
     if compound in WET_COMPOUNDS:
-        return (nxt, f"Pist kurudu → {nxt} slick geçişi") if rain_mm < 0.15 else (None, "")
+        if rain_mm >= 0.15:
+            return None, NO_TEXT
+        return nxt, Text(f"Pist kurudu → {nxt} slick geçişi", f"Track dried → {nxt} slicks")
 
     # 2. Dry: stop when fresh tyres win back more than the stop costs
     gain = float(
@@ -550,15 +570,22 @@ def _decide_ai_pit(
     )
     threat = UNDERCUT_THREAT_SEC if rival_just_pitted_near else 0.0
     if gain <= stop_loss + hesitation - threat:
-        return None, ""
+        return None, NO_TEXT
     if flag in ("SC", "VSC"):
-        label = "Güvenlik Aracı" if flag == "SC" else "VSC"
-        return nxt, f"{label} fırsat piti"
+        if flag == "SC":
+            return nxt, Text("Güvenlik Aracı fırsat piti", "Opportunity stop under the Safety Car")
+        return nxt, Text("VSC fırsat piti", "Opportunity stop under the VSC")
     if gain > 500.0:
-        return nxt, "Zorunlu FIA 2. kuru hamur kuralı"
+        return nxt, SECOND_COMPOUND_RULE
     if gain <= stop_loss + hesitation:
-        return nxt, f"Rakip undercut tepkisi (Lastik %{tyre_life:.0f})"
-    return nxt, f"Lastik ömrü (%{tyre_life:.0f}) — planlı pit"
+        return nxt, Text(
+            f"Rakip undercut tepkisi (Lastik %{tyre_life:.0f})",
+            f"Covering a rival's undercut (tyre life {tyre_life:.0f}%)",
+        )
+    return nxt, Text(
+        f"Lastik ömrü (%{tyre_life:.0f}) — planlı pit",
+        f"Tyre life ({tyre_life:.0f}%) — planned stop",
+    )
 
 
 def _build_engineering_mods(eng: CarEngineeringSetup) -> tuple[float, float, float, float, float]:
@@ -584,28 +611,50 @@ def _build_engineering_mods(eng: CarEngineeringSetup) -> tuple[float, float, flo
     return pace, deg, ov_adj, float(eng.pit_crew_delta_sec), temp_deg_mult
 
 
-def _choose_flag_cause_tr(
+def _choose_flag_cause(
     flag_type: str,
     rain_mm: float,
     close_battles: int,
     cliff_cars: int,
     profile: CircuitHazardProfile,
-) -> str:
+) -> Text:
     if rain_mm >= 1.8:
-        return f"Yoğun yağış ({rain_mm:.1f} mm/sa) ve düşük tutuş"
+        return Text(
+            f"Yoğun yağış ({rain_mm:.1f} mm/sa) ve düşük tutuş",
+            f"Heavy rain ({rain_mm:.1f} mm/h) and low grip",
+        )
     if rain_mm >= 0.4:
-        return f"Islak zemin ({rain_mm:.1f} mm/sa) kaynaklı pist dışı taşma"
+        return Text(
+            f"Islak zemin ({rain_mm:.1f} mm/sa) kaynaklı pist dışı taşma",
+            f"Car off the track in wet conditions ({rain_mm:.1f} mm/h)",
+        )
     if close_battles >= 6:
-        return f"Yoğun yakın takip paketi ({close_battles} yakın mücadele) — temas riski"
+        return Text(
+            f"Yoğun yakın takip paketi ({close_battles} yakın mücadele) — temas riski",
+            f"Tightly packed field ({close_battles} close battles) — contact risk",
+        )
     if cliff_cars >= 4:
-        return f"Aşınmış lastik uçurumu ({cliff_cars} araç kritik ömürde)"
+        return Text(
+            f"Aşınmış lastik uçurumu ({cliff_cars} araç kritik ömürde)",
+            f"Tyres past the cliff ({cliff_cars} cars critically worn)",
+        )
     if flag_type == "YELLOW":
-        return "Bölgesel pist dışı taşma / enkaz uyarısı"
+        return Text(
+            "Bölgesel pist dışı taşma / enkaz uyarısı", "Car off the track / debris warning"
+        )
     if flag_type == "VSC":
-        return "Yol kenarında duran araç kurtarma operasyonu"
+        return Text(
+            "Yol kenarında duran araç kurtarma operasyonu", "Recovery of a car stopped at the trackside"
+        )
     if flag_type == "RED":
-        return f"{profile.tier} riskli bariyer hasarı — kırmızı bayrak durdurması"
-    return f"{profile.tier} riskli pist sektöründe enkaz temizliği"
+        return Text(
+            f"{profile.tier} riskli bariyer hasarı — kırmızı bayrak durdurması",
+            f"Barrier damage at a {profile.tier_en.lower()}-risk circuit — red flag stoppage",
+        )
+    return Text(
+        f"{profile.tier} riskli pist sektöründe enkaz temizliği",
+        f"Debris clearance at a {profile.tier_en.lower()}-risk circuit",
+    )
 
 
 _GREEN, _YELLOW, _VSC, _SC, _RED = range(5)
@@ -955,24 +1004,24 @@ def _game_forced_stop(
     tyre_life: float,
     rain_mm: float,
     used_compounds: set[str],
-) -> tuple[str | None, str]:
+) -> tuple[str | None, Text]:
     """With manual stops the engine steps in twice only: finished tyres, and the last chance to
     meet the two-compound rule. It knows nothing of later orders, so an order never changes the
     laps before it."""
     remaining = total_laps - lap
     if remaining < MIN_LAPS_AFTER_STOP:
-        return None, ""
+        return None, NO_TEXT
     if rain_mm >= 0.65:
         compound = "WET" if rain_mm >= 2.8 else "INTERMEDIATE"
     else:
         compound = DRY_COMPOUNDS[plan.choice[lap, _rule_mask(used_compounds)]]
     if remaining == MIN_LAPS_AFTER_STOP and not _rule_met(used_compounds):
         game.warn("forced_stop_compound", lap)
-        return compound, "Zorunlu FIA 2. kuru hamur kuralı"
+        return compound, SECOND_COMPOUND_RULE
     if tyre_life <= TYRE_FINISHED_PCT:
         game.warn("forced_stop_tyre", lap)
-        return compound, "Lastik bitti — zorunlu pit"
-    return None, ""
+        return compound, Text("Lastik bitti — zorunlu pit", "Tyres finished — forced stop")
+    return None, NO_TEXT
 
 
 def _game_warnings(
@@ -1256,6 +1305,7 @@ def simulate_race_continuation(
                             flag_type="SC",
                             duration_laps=1,
                             cause_tr="Tarihsel yarış verisindeki Güvenlik Aracı",
+                            cause_en="Safety Car from the real race",
                             trigger_probability_pct=100.0,
                             session_time_sec=round(leader_t, 2),
                         )
@@ -1269,6 +1319,7 @@ def simulate_race_continuation(
                             flag_type="VSC",
                             duration_laps=1,
                             cause_tr="Tarihsel yarış verisindeki Sanal Güvenlik Aracı (VSC)",
+                            cause_en="Virtual Safety Car (VSC) from the real race",
                             trigger_probability_pct=100.0,
                             session_time_sec=round(leader_t, 2),
                         )
@@ -1319,7 +1370,7 @@ def simulate_race_continuation(
                         flag_remaining = dur - 1
                         if flag_remaining == 0 and triggered in ("SC", "VSC", "RED"):
                             cooldown = 6
-                        cause = _choose_flag_cause_tr(
+                        cause = _choose_flag_cause(
                             triggered, rain_mm, close_battles, cliff_cars, profile
                         )
                         flag_events.append(
@@ -1328,7 +1379,8 @@ def simulate_race_continuation(
                                 end_lap=lap + dur - 1,
                                 flag_type=triggered,
                                 duration_laps=dur,
-                                cause_tr=cause,
+                                cause_tr=cause.tr,
+                                cause_en=cause.en,
                                 trigger_probability_pct=trig_prob,
                                 session_time_sec=round(leader_t, 2),
                             )
@@ -1358,11 +1410,12 @@ def simulate_race_continuation(
 
             # Decide pit stop
             pit_comp: str | None = None
-            pit_reason = ""
+            pit_reason = NO_TEXT
             played = plan_of_user if d == focus else None
             if played is not None and lap in played.stops:
                 pit_comp = played.stops[lap]
-                pit_reason = f"Oyuncu emri ({cur_comp[0]}→{pit_comp[0]})"
+                swap = f"{cur_comp[0]}→{pit_comp[0]}"
+                pit_reason = Text(f"Oyuncu emri ({swap})", f"Player order ({swap})")
             elif played is not None and played.manual_pit:
                 pit_comp, pit_reason = _game_forced_stop(
                     played,
@@ -1376,9 +1429,17 @@ def simulate_race_continuation(
             elif active_flag == "RED":
                 # Free tyre change under Red Flag!
                 if rain_mm >= 2.8 and cur_comp != "WET":
-                    pit_comp, pit_reason = "WET", "Kırmızı bayrak ücretsiz lastik değişimi → Wet"
+                    pit_comp = "WET"
+                    pit_reason = Text(
+                        "Kırmızı bayrak ücretsiz lastik değişimi → Wet",
+                        "Free tyre change under the red flag → Wet",
+                    )
                 elif 0.65 <= rain_mm < 2.8 and cur_comp not in ("INTERMEDIATE", "WET"):
-                    pit_comp, pit_reason = "INTERMEDIATE", "Kırmızı bayrak ücretsiz değişim → Inter"
+                    pit_comp = "INTERMEDIATE"
+                    pit_reason = Text(
+                        "Kırmızı bayrak ücretsiz değişim → Inter",
+                        "Free tyre change under the red flag → Inter",
+                    )
                 elif rain_mm < 0.15:
                     plan = plan_by_focus[d == focus]
                     mask = _rule_mask(st_d["used_compounds"])
@@ -1392,13 +1453,18 @@ def simulate_race_continuation(
                         > 0
                     ):
                         pit_comp = DRY_COMPOUNDS[plan.choice[lap, mask]]
-                        pit_reason = (
-                            f"Kırmızı bayrak ücretsiz lastik değişimi ({cur_comp[0]}→{pit_comp[0]})"
+                        swap = f"{cur_comp[0]}→{pit_comp[0]}"
+                        pit_reason = Text(
+                            f"Kırmızı bayrak ücretsiz lastik değişimi ({swap})",
+                            f"Free tyre change under the red flag ({swap})",
                         )
             elif d == focus and focus_schedule:
                 if lap in focus_schedule:
                     pit_comp = focus_schedule[lap]
-                    pit_reason = f"Kullanıcı planlı pit ({cur_comp[0]}→{pit_comp[0]})"
+                    swap = f"{cur_comp[0]}→{pit_comp[0]}"
+                    pit_reason = Text(
+                        f"Kullanıcı planlı pit ({swap})", f"Stop planned by the user ({swap})"
+                    )
             else:
                 rival_near = any(
                     abs(st_d["cum_time"] - pt) <= 2.8 for od, pt in just_pitted_times.items() if od != d
@@ -1484,7 +1550,8 @@ def simulate_race_continuation(
                         old_compound=cur_comp,
                         new_compound=pit_comp,
                         pit_loss_sec=pit_loss_val,
-                        reason_tr=pit_reason,
+                        reason_tr=pit_reason.tr,
+                        reason_en=pit_reason.en,
                         session_time_sec=round(st_d["cum_time"] + lap_t, 2),
                     )
                 )
@@ -1691,18 +1758,28 @@ def simulate_race_continuation(
     )
 
     if flag_mode == "green_only":
-        explanation = "Temiz yarış modu seçildi: tüm turlar %100 yeşil bayrak altında koşuldu."
+        explanation = Text(
+            "Temiz yarış modu seçildi: tüm turlar %100 yeşil bayrak altında koşuldu.",
+            "Clean race mode: every lap was run under the green flag.",
+        )
     elif flag_mode == "historical":
-        explanation = "Sadece gerçek yarış kaydındaki tarihsel SC/VSC bayrakları kullanıldı."
+        explanation = Text(
+            "Sadece gerçek yarış kaydındaki tarihsel SC/VSC bayrakları kullanıldı.",
+            "Only the SC/VSC periods of the real race were used.",
+        )
     else:
-        explanation = (
+        explanation = Text(
             f"{profile.tier} riskli pist profili + hava çarpanı ({w_mult_avg:.2f}x). "
             f"{monte_carlo_runs} Monte Carlo simülasyonunun %{mc_flags['mc_clean_green_pct']:.1f} kadarı "
-            f"hiç SC/VSC olmadan yeşil bayrakla bitti."
+            f"hiç SC/VSC olmadan yeşil bayrakla bitti.",
+            f"{profile.tier_en}-risk circuit profile + weather multiplier ({w_mult_avg:.2f}x). "
+            f"{mc_flags['mc_clean_green_pct']:.1f}% of {monte_carlo_runs} Monte Carlo simulations "
+            f"finished green, with no SC or VSC.",
         )
 
     hazard_audit = ContinuationHazardAudit(
         circuit_risk_tier=profile.tier,
+        circuit_risk_tier_en=profile.tier_en,
         base_race_sc_prob_pct=round(profile.base_sc_prob * 100.0, 1),
         base_race_vsc_prob_pct=round(profile.base_vsc_prob * 100.0, 1),
         weather_multiplier=round(w_mult_avg, 2),
@@ -1711,7 +1788,8 @@ def simulate_race_continuation(
         mc_vsc_pct=mc_flags["mc_vsc_pct"],
         mc_sc_pct=mc_flags["mc_sc_pct"],
         mc_red_flag_pct=mc_flags["mc_red_flag_pct"],
-        explanation_tr=explanation,
+        explanation_tr=explanation.tr,
+        explanation_en=explanation.en,
     )
 
     # Build final standings
@@ -1751,20 +1829,39 @@ def simulate_race_continuation(
         default=handoff_sec,
     )
     notes = [
-        f"Tur {safe_from} → {total_laps} simüle edildi ({len(pit_events)} pit stop, {len(flag_events)} bayrak olayı).",
+        Text(
+            f"Tur {safe_from} → {total_laps} simüle edildi ({len(pit_events)} pit stop, {len(flag_events)} bayrak olayı).",
+            f"Simulated laps {safe_from} → {total_laps} ({len(pit_events)} pit stops, {len(flag_events)} flag events).",
+        ),
     ]
     if not flag_events:
-        notes.append("Bu senaryoda pist tamamen yeşil bayrakta kaldı (0 SC, 0 VSC).")
+        notes.append(
+            Text(
+                "Bu senaryoda pist tamamen yeşil bayrakta kaldı (0 SC, 0 VSC).",
+                "The track stayed green throughout this scenario (0 SC, 0 VSC).",
+            )
+        )
     else:
         counts: dict[str, int] = {}
         for ev in flag_events:
             counts[ev.flag_type] = counts.get(ev.flag_type, 0) + 1
-        notes.append("Bayrak özeti: " + ", ".join(f"{k}: {v}" for k, v in counts.items()))
-    dnfs = [f"{d} (tur {states[d]['retired_lap']})" for d in final_order if "retired_lap" in states[d]]
+        tally = ", ".join(f"{k}: {v}" for k, v in counts.items())
+        notes.append(Text(f"Bayrak özeti: {tally}", f"Flag summary: {tally}"))
+    dnfs = [(d, states[d]["retired_lap"]) for d in final_order if "retired_lap" in states[d]]
     if dnfs:
-        notes.append("Yarış dışı kalan: " + ", ".join(dnfs))
+        notes.append(
+            Text(
+                "Yarış dışı kalan: " + ", ".join(f"{d} (tur {lap})" for d, lap in dnfs),
+                "Retired: " + ", ".join(f"{d} (lap {lap})" for d, lap in dnfs),
+            )
+        )
     if avg_rain >= 0.4:
-        notes.append(f"Ortalama yağış {avg_rain:.1f} mm/sa — ıslak zemin geçiş kuralları aktifti.")
+        notes.append(
+            Text(
+                f"Ortalama yağış {avg_rain:.1f} mm/sa — ıslak zemin geçiş kuralları aktifti.",
+                f"Average rain {avg_rain:.1f} mm/h — wet-track tyre rules were active.",
+            )
+        )
 
     runtime_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return ContinuationResponse(
@@ -1782,6 +1879,7 @@ def simulate_race_continuation(
         pit_events=pit_events,
         standings=standings,
         lap_frames=lap_frames,
-        notes=notes,
+        notes=[n.tr for n in notes],
+        notes_en=[n.en for n in notes],
         game=game_result,
     )
