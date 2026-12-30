@@ -59,6 +59,13 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 ```
 `sync-github` only knows 2022–2026 for now; for a new season add its file names to `github_datasets.py`.
 
+### AI engineer (`packages/ai-engineer`)
+- Connected to Unsloth Studio (`http://127.0.0.1:8888/v1`, Gemma 4 12B) through Settings. The key is only in `data/ai_settings.json`; an empty key keeps the saved one, but only for the same server
+- `ollama_client.py` switches the model's thinking off (`chat_template_kwargs`) and limits the answer; with thinking on, one answer took over 4 minutes
+- `orchestrator.py`: facts are computed first and go to the model rounded, with directions in words (`_for_model`). If the model fails, the computed answer is sent and the panel says so
+- `game_chat.py`: during a game the chat gets only what the web app sends (`gameChat` in `page.tsx`), no tools and no race name, so it cannot reveal the result
+- Small models still misread causes now and then; let Python count and sort, never the model
+
 ### Interface (`apps/web/src`)
 - `lib/useTelemetryBuffer.ts`: replay buffer; the most recently requested moment wins, answers for an old race are dropped
 - `lib/liveFrame.ts`: the cars at the exact moment, outside React. The map draws from it on every frame and the speed dial about 30 times a second;
@@ -82,8 +89,6 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 
 ## Next up
 1. When races of a new season arrive, test the engine with `scripts/measure_engine.py` without touching its settings
-2. Local AI (Gemma/Qwen, Unsloth) connection: the user deliberately left this for LAST.
-   When starting, check the use of `delta_vs_actual_sec` in `orchestrator.py` and the new error codes
 
 Git: private repository `Scubulls/f1-strategy-sim`. Every push needs the user's approval.
 

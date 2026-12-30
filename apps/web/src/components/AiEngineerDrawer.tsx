@@ -1,14 +1,16 @@
 "use client";
 
 import { Bot, Eye, Loader2, RefreshCw, Send, Settings, Sparkles, Wrench, X } from "lucide-react";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useRaceStore } from "@/store/useRaceStore";
-import type { ChatMetric, OllamaHealth, SimulationResponse, ToolCallAudit } from "@/types/api";
+import type { ChatMetric, GameChatContext, OllamaHealth, SimulationResponse, ToolCallAudit } from "@/types/api";
 
 interface AiEngineerDrawerProps {
   aiHealth: OllamaHealth | null;
+  /** Set while a game is running. */
+  game: GameChatContext | null;
 }
 
 interface UiMessage {
@@ -20,7 +22,7 @@ interface UiMessage {
   sim?: SimulationResponse | null;
 }
 
-export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth }: AiEngineerDrawerProps) {
+export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth, game }: AiEngineerDrawerProps) {
   const {
     raceId,
     selectedDriver,
@@ -41,6 +43,13 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth }: AiE
   const [suggestionsSource, setSuggestionsSource] = useState<string>("deterministic_offline");
   const [suggestionsModel, setSuggestionsModel] = useState<string>("");
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  // Changes several times a second, so requests read the latest one instead of depending on it
+  const gameRef = useRef(game);
+  gameRef.current = game;
+  const inGame = game != null;
+
+  // What was said about the real race must not reach the game, nor the other way round
+  useEffect(() => setMessages([]), [raceId, inGame]);
 
   const loadSuggestions = useCallback(
     async (
@@ -56,6 +65,7 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth }: AiE
           active_tab: activeTab,
           history: historyOverride ?? [],
           force_refresh: forceRefresh,
+          game: gameRef.current ?? undefined,
         });
         setSuggestions(res.suggestions);
         setSuggestionsSource(res.source);
@@ -81,6 +91,7 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth }: AiE
         selected_driver: selectedDriver,
         active_tab: activeTab,
         history: messages.slice(-4).map((m) => ({ role: m.role, content: m.content })),
+        game: gameRef.current ?? undefined,
       })
       .then((res) => {
         if (!cancelled) {
@@ -96,7 +107,7 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth }: AiE
     return () => {
       cancelled = true;
     };
-  }, [aiDrawerOpen, raceId, locale, selectedDriver, activeTab]);
+  }, [aiDrawerOpen, raceId, locale, selectedDriver, activeTab, inGame]);
 
   if (!aiDrawerOpen) return null;
 
@@ -121,7 +132,14 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth }: AiE
     setSending(true);
     try {
       const historyPayload = messages.map((m) => ({ role: m.role, content: m.content }));
-      const resp = await f1Api.chatAi(raceId, trimmed, historyPayload, locale);
+      const resp = await f1Api.chatAi({
+        race_id: raceId,
+        message: trimmed,
+        history: historyPayload,
+        language: locale,
+        selected_driver: selectedDriver,
+        game: gameRef.current ?? undefined,
+      });
       const assistantMsg: UiMessage = {
         role: "assistant",
         content: resp.reply,
@@ -256,6 +274,15 @@ export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth }: AiE
             }`}
           >
             <div>{m.content}</div>
+
+            {isConnected && m.mode === "deterministic_offline" && (
+              <div className="text-[10px] text-amber-300">
+                {pick(
+                  "Bu cevap modelden değil, uygulamanın kendi hesabından.",
+                  "This answer comes from the app's own calculation, not from the model."
+                )}
+              </div>
+            )}
 
             {/* Clean Structured Metric Pills */}
             {m.metrics && m.metrics.length > 0 && (

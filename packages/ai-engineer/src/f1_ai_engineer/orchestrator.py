@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,6 +12,13 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from f1_ai_engineer.game_chat import (
+    GAME_PROMPT,
+    GameContext,
+    game_facts,
+    game_reply,
+    game_suggestions,
+)
 from f1_ai_engineer.ollama_client import OllamaClient, strip_thought_tags
 from f1_ai_engineer.tools import RACE_ENGINEER_TOOLS
 from f1_data_pipeline import (
@@ -21,12 +29,17 @@ from f1_data_pipeline import (
 )
 from f1_sim_engine import (
     CounterfactualRaceSimulator,
+    DriverStrategyOverride,
+    RetiredDriverError,
     SimulationResponse,
     StrategyOverride,
+    WetRaceError,
     build_race_baseline,
     optimize_driver_strategy,
     run_historical_backtest,
 )
+
+logger = logging.getLogger(__name__)
 
 DRIVER_NAME_MAP: dict[str, str] = {
     "verstappen": "VER",
@@ -65,6 +78,10 @@ DRIVER_NAME_MAP: dict[str, str] = {
     "hadjar": "HAD",
     "bortoleto": "BOR",
     "lawson": "LAW",
+    "colapinto": "COL",
+    "lindblad": "LIN",
+    "doohan": "DOO",
+    "sargeant": "SAR",
 }
 
 COMPOUND_KEYWORDS: list[tuple[str, str]] = [
@@ -81,10 +98,27 @@ COMPOUND_KEYWORDS: list[tuple[str, str]] = [
 
 SYSTEM_PROMPT_EN = (
     "Senior F1 Race Engineer. Use ONLY the provided JSON facts; never invent numbers. "
-    "Reply strictly in concise plain English (3-5 short bullets, no markdown ** or backticks)."
+    "If the facts do not answer the question, say so. Lower lap times and pace residuals are faster. "
+    "Only name a cause that a fact shows; laps_led 0 means the driver never led. "
+    "Never repeat JSON key names. "
+    "Keep it to 2-5 short sentences or bullets, no markdown ** or backticks."
 )
-SYSTEM_PROMPT_TR = SYSTEM_PROMPT_EN
 SYSTEM_PROMPT = SYSTEM_PROMPT_EN
+_REPLY_IN = {
+    "tr": "Reply in natural Turkish. Keep driver codes, and use these words: "
+    "stop = pit, lap = tur, tyre = lastik, compound = lastik tipi, safety car = güvenlik aracı.",
+    "en": "Reply in plain English.",
+}
+
+
+def _prompt(base: str, language: str) -> str:
+    return f"{base} {_REPLY_IN[language]}"
+
+
+_NO_STOP_RE = re.compile(
+    r"pit(?:e|s)?\s*(?:stop\s*)?(?:yapma|girme|atma)|pitsiz|(?:no|without|zero|0)[\s-]*(?:pit|stop)|never\s+pit"
+    r"|(?:not|n't)\s+pit"
+)
 
 _FOREIGN_SCRIPT_RE = re.compile(
     r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff]"
@@ -132,7 +166,10 @@ class ChatRequest(BaseModel):
     race_id: str
     message: str
     language: str = Field(default="tr", pattern="^(tr|en)$")
+    selected_driver: str | None = None
     history: list[ChatMessage] = Field(default_factory=list)
+    # Set while a game is running: then nothing beyond it may be used
+    game: GameContext | None = None
 
 
 class ChatMetric(BaseModel):
@@ -163,6 +200,7 @@ class SuggestionsRequest(BaseModel):
     active_tab: str = "tracker"
     history: list[ChatMessage] = Field(default_factory=list)
     force_refresh: bool = False
+    game: GameContext | None = None
 
 
 class SuggestionsResponse(BaseModel):
@@ -264,6 +302,8 @@ def _build_race_aware_fallback_suggestions(
 @dataclass
 class _KeyPointBundle:
     matched_specific: bool = False
+    # The fallback text is the whole answer; a model could only add guesses
+    final: bool = False
     context: dict[str, Any] = field(default_factory=dict)
     metrics: list[ChatMetric] = field(default_factory=list)
     audits: list[ToolCallAudit] = field(default_factory=list)
@@ -273,6 +313,10 @@ class _KeyPointBundle:
     @property
     def fallback_reply(self) -> str:
         return "\n".join(ln for ln in self.fallback_lines if ln).strip()
+
+
+# Driver codes that are also everyday words; they count only in capitals
+_WORD_CODES = {"ANT", "BOT", "HAD", "PER", "COL", "LIN", "CAM", "STR"}
 
 
 def _extract_drivers(text: str, available: list[str]) -> list[str]:
@@ -286,6 +330,8 @@ def _extract_drivers(text: str, available: list[str]) -> list[str]:
 
     for token in re.findall(r"\b[A-Za-z]{3}\b", text):
         up = token.upper()
+        if token != up and up in _WORD_CODES:
+            continue
         if up in avail_set and up not in found:
             found.append(up)
 
@@ -337,8 +383,37 @@ def _extract_pit_lap(text: str, default_lap: int | None = None) -> int | None:
     return default_lap
 
 
+def _for_model(value: Any) -> Any:
+    """Facts as a small model reads them best: rounded, chances in percent, directions in words."""
+    if isinstance(value, dict):
+        out: dict[str, Any] = {}
+        for raw_key, item in value.items():
+            key = str(raw_key)  # stops are keyed by lap number
+            if key.endswith("_probability") and isinstance(item, (int, float)):
+                out[key.replace("_probability", "_chance_pct")] = round(item * 100, 1)
+            elif key in ("delta_vs_baseline_sec", "delta_vs_actual_sec"):
+                if key == "delta_vs_baseline_sec" and item is not None:
+                    side = "slower" if item > 0 else "faster"
+                    out["effect"] = (
+                        f"{abs(item):.1f} s {side} than the real strategy"
+                        if abs(item) >= 0.05
+                        else "same race time as the real strategy"
+                    )
+            else:
+                out[key] = _for_model(item)
+        return out
+    if isinstance(value, (list, tuple)):
+        return [_for_model(v) for v in value]
+    return round(value, 2) if isinstance(value, float) else value
+
+
+def _facts_json(value: Any) -> str:
+    return json.dumps(_for_model(value), ensure_ascii=False)
+
+
 def _clean_reply(text: str) -> str:
     cleaned = strip_thought_tags(text or "")
+    cleaned = re.sub(r"^[ \t]*[*•][ \t]+", "- ", cleaned, flags=re.MULTILINE)
     cleaned = cleaned.replace("**", "").replace("`", "")
     return cleaned.strip()
 
@@ -363,6 +438,66 @@ class RaceEngineerOrchestrator:
             destructors_dir=self.destructors_dir,
         )
         self._suggestion_cache: dict[tuple[str, str, str, str, str], list[str]] = {}
+
+    def _race_summary(self, race_id: str) -> dict[str, Any]:
+        """Who finished where and how: the facts behind most questions about a race."""
+        story = self.store.get_story(race_id)
+        stops: dict[str, list[dict[str, Any]]] = {}
+        for s in story["stops"]:
+            stops.setdefault(s["driver"], []).append(
+                {
+                    "lap": s["lap"],
+                    "tyres": f"{s['from_compound']}>{s['to_compound']}",
+                    "track": s["track_status"],
+                    "pos_before": s["position_before"],
+                    "pos_after": s["position_after"],
+                    "pos_5_laps_later": s["position_5_laps_later"],
+                }
+            )
+        led: dict[str, int] = {}
+        for lap in story["laps"]:
+            for c in lap["cars"][:1]:
+                led[c["driver"]] = led.get(c["driver"], 0) + 1
+        start = {c["driver"]: c["compound"] for c in story["laps"][0]["cars"]} if story["laps"] else {}
+        cars = sorted(
+            story["drivers"], key=lambda d: (d["finish_position"] is None, d["finish_position"] or 0)
+        )
+        return {
+            "race_id": race_id,
+            "total_laps": story["total_laps"],
+            "result": [
+                {
+                    "driver": d["driver"],
+                    "team": d["team"],
+                    "grid": d["grid"],
+                    "finish": d["finish_position"],
+                    "retired_after_lap": d["laps_completed"] if d["retired"] else None,
+                    "laps_led": led.get(d["driver"], 0),
+                    "start_tyre": start.get(d["driver"]),
+                    "stops": stops.get(d["driver"], []),
+                }
+                for d in cars
+            ],
+            # Counted here, because small models sort long lists badly
+            "most_places_lost_five_laps_after_a_stop": [
+                {
+                    "driver": s["driver"],
+                    "stop_lap": s["lap"],
+                    "from_pos": s["position_before"],
+                    "to_pos": s["position_5_laps_later"],
+                }
+                for s in sorted(
+                    (s for s in story["stops"] if s["position_before"] and s["position_5_laps_later"]),
+                    key=lambda s: s["position_before"] - s["position_5_laps_later"],
+                )[:4]
+                if s["position_5_laps_later"] > s["position_before"]
+            ],
+            "neutralised_laps": {
+                kind: laps
+                for kind in ("sc", "vsc", "red")
+                if (laps := [x["lap"] for x in story["laps"] if x["track_status"] == kind])
+            },
+        }
 
     def _execute_tool(
         self, name: str, args: dict[str, Any], default_race_id: str, is_en: bool = False
@@ -432,6 +567,11 @@ class RaceEngineerOrchestrator:
             return payload, None, summary
 
         race_id = str(args.get("race_id") or default_race_id)
+        if name == "get_race_summary":
+            facts = self._race_summary(race_id)
+            top = ", ".join(r["driver"] for r in facts["result"][:3])
+            return facts, None, f"Podium: {top}" if is_en else f"Podyum: {top}"
+
         cal = self.store.get_calibration(race_id)
 
         if name == "get_race_calibration":
@@ -567,10 +707,21 @@ class RaceEngineerOrchestrator:
             ]
             reactive = bool(args.get("reactive_rivals", False))
             mc_runs = int(args.get("monte_carlo_runs", 1000))
+            if target not in baseline.drivers:
+                raise ValueError(f"{target} did not take part in this race.")
+            full_plan = bool(args.get("full_plan", False))
             sim = CounterfactualRaceSimulator(baseline)
             resp = sim.simulate_deterministic(
                 focus_driver=target,
-                overrides=ovs,
+                overrides=[] if full_plan else ovs,
+                strategy_plans=[
+                    DriverStrategyOverride(
+                        driver=target,
+                        stops=[{"pit_lap": o.pit_lap, "compound": o.new_compound} for o in ovs],
+                    )
+                ]
+                if full_plan
+                else [],
                 reactive_rivals=reactive,
                 include_monte_carlo=True,
                 monte_carlo_runs=mc_runs,
@@ -582,9 +733,15 @@ class RaceEngineerOrchestrator:
                 "focus_driver": target,
                 "actual_pos": focus_r.actual_finish_position,
                 "simulated_pos": focus_r.simulated_finish_position,
-                "delta_vs_actual_sec": focus_r.delta_vs_actual_sec,
+                # Against the same simulation without the change; the difference to the real race
+                # would also hold the error of the model
+                "delta_vs_baseline_sec": focus_r.delta_vs_baseline_sec,
+                "warnings": [
+                    w.model_dump(exclude_none=True) for w in resp.warnings if w.code != "stop_replaced"
+                ],
                 "traffic_loss_sec": focus_r.traffic_loss_sec,
-                "pit_stops": [s.model_dump() for s in focus_r.pit_stops],
+                "real_stops": baseline.pit_schedules.get(target, {}),
+                "simulated_stops": {s.pit_lap: s.compound for s in focus_r.pit_stops},
                 "monte_carlo": mc.model_dump() if mc else None,
                 "rival_reactions": resp.rival_reactions,
             }
@@ -632,13 +789,41 @@ class RaceEngineerOrchestrator:
 
     def _gather_keypoints(self, req: ChatRequest) -> _KeyPointBundle:
         """Deterministically fetch verified key points from local datasets before calling the LLM."""
+        try:
+            return self._collect_keypoints(req)
+        except (WetRaceError, RetiredDriverError) as exc:
+            is_en = req.language == "en"
+            if isinstance(exc, WetRaceError):
+                line = (
+                    "Part of this race was run on intermediate or wet tyres. Pit what-ifs and strategy "
+                    "search only know a dry track, so I cannot give a trustworthy answer here."
+                    if is_en
+                    else "Bu yarışın bir bölümü ara ya da yağmur lastiğiyle geçti. Pit senaryosu ve strateji "
+                    "araması yalnızca kuru pisti bildiği için burada güvenilir bir cevap veremem."
+                )
+            else:
+                line = (
+                    "This driver retired from the race, so no strategy can be ranked."
+                    if is_en
+                    else "Bu pilot yarışı bırakmış; bu yüzden stratejileri sıralanamıyor."
+                )
+            return _KeyPointBundle(matched_specific=True, final=True, fallback_lines=[line])
+
+    def _collect_keypoints(self, req: ChatRequest) -> _KeyPointBundle:
         text = req.message
         lower = text.lower()
         is_en = req.language == "en"
         cal = self.store.get_calibration(req.race_id)
         avail = [r.driver for r in cal.driver_residuals]
         mentioned = _extract_drivers(text, avail)
-        target = mentioned[0] if mentioned else (avail[0] if avail else "LEC")
+        selected = (req.selected_driver or "").upper()
+        target = (
+            mentioned[0]
+            if mentioned
+            else selected
+            if selected in avail
+            else (avail[0] if avail else "LEC")
+        )
         year = _extract_year(text, cal.year)
 
         bundle = _KeyPointBundle()
@@ -737,6 +922,8 @@ class RaceEngineerOrchestrator:
             da, db = data["driver_a"], data["driver_b"]
             faster = a if (da["pace_residual_sec"] or 0) <= (db["pace_residual_sec"] or 0) else b
             gap = abs((da["pace_residual_sec"] or 0) - (db["pace_residual_sec"] or 0))
+            data["clean_lap_pace"] = f"{faster} is {gap:.2f} s per lap faster"
+            del da["pace_residual_sec"], db["pace_residual_sec"]
             bundle.metrics.extend(
                 [
                     ChatMetric(
@@ -801,7 +988,8 @@ class RaceEngineerOrchestrator:
         has_pit_detail = any(k in lower for k in ("pit", "tur", "lap")) and any(
             kw in lower for kw, _ in COMPOUND_KEYWORDS
         )
-        if has_what_if_kw or has_pit_detail:
+        no_stop = _NO_STOP_RE.search(lower) is not None
+        if has_what_if_kw or has_pit_detail or no_stop:
             bundle.matched_specific = True
             stints_df = self.store.load_stints_df(req.race_id)
             drv_stints = stints_df.loc[stints_df["Driver"].str.upper() == target]
@@ -819,6 +1007,8 @@ class RaceEngineerOrchestrator:
                 "reactive_rivals": reactive,
                 "monte_carlo_runs": 1000,
             }
+            if no_stop:
+                args |= {"overrides": [], "full_plan": True}
             data, sim_obj, summary = self._execute_tool(
                 "run_what_if_simulation", args, req.race_id, is_en
             )
@@ -853,19 +1043,37 @@ class RaceEngineerOrchestrator:
                     ),
                 ]
             )
-            bundle.fallback_lines.append(
-                (
-                    f"Pitting {target} onto {compound} on lap {pit_lap} changes the finish from "
-                    f"P{data['actual_pos']} to P{data['simulated_pos']} (Win {mc['win_probability']*100:.1f}%, "
-                    f"Podium {mc['podium_probability']*100:.1f}%)."
+            if no_stop:
+                delta = data["delta_vs_baseline_sec"]
+                cost_en = f", {abs(delta):.0f} s {'slower' if delta > 0 else 'faster'}" if delta else ""
+                cost_tr = f", {abs(delta):.0f} sn {'kayıp' if delta > 0 else 'kazanç'}" if delta else ""
+                bundle.fallback_lines.append(
+                    f"Without a pit stop {target} finishes P{data['simulated_pos']} instead of "
+                    f"P{data['actual_pos']}{cost_en}. The rules require two dry compounds, and the "
+                    "engine has no upper limit on tyre wear, so read the time as very rough."
+                    if is_en
+                    else f"{target} hiç pit yapmasaydı P{data['actual_pos']} yerine "
+                    f"P{data['simulated_pos']} bitirirdi{cost_tr}. Kurallar iki farklı kuru lastik "
+                    "istiyor; motorda lastik aşınmasının üst sınırı da olmadığı için süre çok kabadır."
                 )
-                if is_en
-                else (
-                    f"{target} pilotu {pit_lap}. turda {compound} lastiğe geçirildiğinde simülasyon sonucu "
-                    f"P{data['actual_pos']} yerine P{data['simulated_pos']} (Kazanma %{mc['win_probability']*100:.1f}, "
-                    f"Podyum %{mc['podium_probability']*100:.1f})."
+                bundle.context["note"] = (
+                    "A race without a stop breaks the two-compound rule, and the engine has no upper "
+                    "limit on tyre wear: call the time very rough."
                 )
-            )
+            else:
+                bundle.fallback_lines.append(
+                    (
+                        f"Pitting {target} onto {compound} on lap {pit_lap} changes the finish from "
+                        f"P{data['actual_pos']} to P{data['simulated_pos']} (Win {mc['win_probability']*100:.1f}%, "
+                        f"Podium {mc['podium_probability']*100:.1f}%)."
+                    )
+                    if is_en
+                    else (
+                        f"{target} pilotu {pit_lap}. turda {compound} lastiğe geçirildiğinde simülasyon sonucu "
+                        f"P{data['actual_pos']} yerine P{data['simulated_pos']} (Kazanma %{mc['win_probability']*100:.1f}, "
+                        f"Podyum %{mc['podium_probability']*100:.1f})."
+                    )
+                )
 
         # 4. Weather / Radar
         if any(
@@ -1062,6 +1270,20 @@ class RaceEngineerOrchestrator:
             )
 
         if not bundle.matched_specific:
+            podium = ""
+            with contextlib.suppress(Exception):  # a race without lap data still gets an answer
+                facts = self._race_summary(req.race_id)
+                bundle.context["race_summary"] = facts
+                own = next((r for r in facts["result"] if r["driver"] == target), None)
+                podium = ("Podium: " if is_en else "Podyum: ") + ", ".join(
+                    r["driver"] for r in facts["result"][:3]
+                ) + ". "
+                if own and own["finish"] and own["grid"]:
+                    podium += (
+                        f"{target} started P{own['grid']} and finished P{own['finish']}. "
+                        if is_en
+                        else f"{target} P{own['grid']} başladı, P{own['finish']} bitirdi. "
+                    )
             bundle.metrics.extend(
                 [
                     ChatMetric(
@@ -1080,12 +1302,12 @@ class RaceEngineerOrchestrator:
             )
             bundle.fallback_lines.append(
                 (
-                    f"{req.race_id} is ready for analysis. Ask about driver comparisons, optimal strategy, "
+                    f"{podium}Ask about driver comparisons, optimal strategy, "
                     f"pit what-if scenarios, weather radar, or season crash costs."
                 )
                 if is_en
                 else (
-                    f"{req.race_id} yarışı analiz için hazır. Pilot kıyası, en iyi strateji, "
+                    f"{podium}Pilot kıyası, en iyi strateji, "
                     f"pit senaryosu, hava durumu veya sezon hasar maliyetlerini sorabilirsin."
                 )
             )
@@ -1093,17 +1315,20 @@ class RaceEngineerOrchestrator:
         return bundle
 
     async def chat(self, req: ChatRequest) -> ChatResponse:
+        if req.game is not None:
+            return await self._chat_in_game(req, req.game)
         kp = self._gather_keypoints(req)
         health = await self.ollama.health()
         if (
-            health.available
+            not kp.final
+            and             health.available
             and health.model_installed
             and health.provider in ("ollama", "openai_compatible")
         ):
             try:
                 return await self._chat_llm(req, health.provider, health.model, kp)
             except Exception:
-                pass
+                logger.warning("The model gave no answer; sending the computed one", exc_info=True)
         return ChatResponse(
             reply=kp.fallback_reply,
             mode="deterministic_offline",
@@ -1111,6 +1336,33 @@ class RaceEngineerOrchestrator:
             metrics=kp.metrics,
             tool_calls=kp.audits,
             attached_simulation=kp.attached_sim,
+        )
+
+    async def _chat_in_game(self, req: ChatRequest, game: GameContext) -> ChatResponse:
+        """Answer from the running game only. No tools: they all know the finished race."""
+        fallback = game_reply(game, req.language == "en")
+        health = await self.ollama.health()
+        if health.available and health.model_installed:
+            try:
+                raw = await self.ollama.chat(
+                    messages=[
+                        {"role": "system", "content": _prompt(GAME_PROMPT, req.language)},
+                        {"role": "system", "content": json.dumps(game_facts(game), ensure_ascii=False)},
+                        *({"role": m.role, "content": m.content} for m in req.history[-4:]),
+                        {"role": "user", "content": req.message},
+                    ],
+                    tools=None,
+                )
+                text = _clean_reply(str((raw.get("message") or {}).get("content", "")))
+                return ChatResponse(
+                    reply=await self._ensure_target_language(text, req.language, fallback),
+                    mode=health.provider,
+                    model=health.model,
+                )
+            except Exception:
+                logger.warning("The model gave no answer; sending the computed one", exc_info=True)
+        return ChatResponse(
+            reply=fallback, mode="deterministic_offline", model="deterministic-offline"
         )
 
     async def _ensure_target_language(self, text: str, target_lang: str, fallback: str) -> str:
@@ -1153,16 +1405,16 @@ class RaceEngineerOrchestrator:
     async def _chat_llm(
         self, req: ChatRequest, provider: str, model_name: str, kp: _KeyPointBundle
     ) -> ChatResponse:
-        # Always send compact English prompts internally to save tokens & maximize local LLM accuracy.
-        # Post-output guard checks for CJK/foreign script and translates to Turkish when UI locale is 'tr'.
-        sys_prompt = SYSTEM_PROMPT_EN
+        # English instructions, but the answer straight in the user's language: a second call that
+        # translates doubles the wait. It only runs if the model answered in the wrong language.
+        sys_prompt = _prompt(SYSTEM_PROMPT_EN, req.language)
         kp_header = "VERIFIED FACTS (JSON, use ONLY these numbers):\n"
         if kp.matched_specific:
             messages: list[dict[str, Any]] = [
                 {"role": "system", "content": sys_prompt},
                 {
                     "role": "system",
-                    "content": f"{kp_header}{json.dumps(kp.context, ensure_ascii=False)}",
+                    "content": f"{kp_header}{_facts_json(kp.context)}",
                 },
             ]
             for msg in req.history[-4:]:
@@ -1189,7 +1441,7 @@ class RaceEngineerOrchestrator:
             {
                 "role": "system",
                 "content": (
-                    f"Active race_id='{req.race_id}'. Base JSON: {json.dumps(kp.context, ensure_ascii=False)}"
+                    f"Active race_id='{req.race_id}'. Base JSON: {_facts_json(kp.context)}"
                 ),
             },
         ]
@@ -1235,17 +1487,21 @@ class RaceEngineerOrchestrator:
                     continue
                 seen_calls.add(call_sig)
                 any_new = True
-                result_dict, sim_obj, summary = self._execute_tool(
-                    t_name, t_args, req.race_id, req.language == "en"
-                )
-                audits.append(ToolCallAudit(name=t_name, arguments=t_args, summary=summary))
+                sim_obj = None
+                try:
+                    result_dict, sim_obj, summary = self._execute_tool(
+                        t_name, t_args, req.race_id, req.language == "en"
+                    )
+                    audits.append(ToolCallAudit(name=t_name, arguments=t_args, summary=summary))
+                except Exception as exc:  # the model may ask for a driver or race that is not there
+                    result_dict = {"error": str(exc) or type(exc).__name__}
                 if sim_obj is not None:
                     attached_sim = sim_obj
                 messages.append(
                     {
                         "role": "tool",
                         "tool_call_id": tc.get("id", "call_0"),
-                        "content": json.dumps(result_dict, ensure_ascii=False),
+                        "content": _facts_json(result_dict),
                     }
                 )
             if not any_new:
@@ -1255,7 +1511,10 @@ class RaceEngineerOrchestrator:
         messages.append(
             {
                 "role": "user",
-                "content": "Summarize the tool data above in concise plain English (3-5 bullets).",
+                "content": (
+                    "Now answer my question from the data above in 2-5 short sentences. "
+                    + _REPLY_IN[req.language]
+                ),
             }
         )
         final_raw = await self.ollama.chat(messages=messages, tools=None)
@@ -1279,6 +1538,12 @@ class RaceEngineerOrchestrator:
 
     async def suggest_prompts(self, req: SuggestionsRequest) -> SuggestionsResponse:
         """Generate race-aware, conversation-aware prompt suggestions using the connected local AI."""
+        if req.game is not None:
+            return SuggestionsResponse(
+                suggestions=game_suggestions(req.game, req.language == "en"),
+                source="deterministic_offline",
+                model="deterministic-offline",
+            )
         cal = self.store.get_calibration(req.race_id)
         avail = [r.driver for r in cal.driver_residuals]
         top_drivers = sorted(cal.driver_residuals, key=lambda r: r.pace_offset_sec)[:4]
@@ -1352,8 +1617,11 @@ class RaceEngineerOrchestrator:
         }
         # Always prompt in compact English to reduce token usage and improve local LLM reliability
         sys_msg = (
-            "Return ONLY a JSON array of 4 short clickable English F1 questions (<58 chars each) "
-            "tailored to the JSON context. No markdown, no explanations."
+            "Return ONLY a JSON array of 4 short clickable "
+            f"{'Turkish' if req.language == 'tr' else 'English'} F1 questions (<58 chars each) "
+            "tailored to the JSON context. Mix these kinds: what if a driver pitted on another lap or tyre, "
+            "compare two drivers, best strategy for a driver, why a driver won or lost places. "
+            "No trivia, no markdown, no explanations."
         )
         try:
             raw = await self.ollama.chat(

@@ -9,7 +9,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useRaceStore } from "@/store/useRaceStore";
@@ -50,12 +50,16 @@ export const SettingsModal = memo(function SettingsModal() {
   const [probeResult, setProbeResult] = useState<OllamaHealth | null>(null);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
 
+  // A slow answer must not undo what the user has chosen meanwhile
+  const touchedRef = useRef(false);
   useEffect(() => {
     if (!settingsOpen) return;
+    touchedRef.current = false;
     setSaveMsg(null);
     f1Api
       .getAiSettings()
       .then((res) => {
+        if (touchedRef.current) return;
         setProvider(res.provider);
         setBaseUrl(res.base_url);
         setModel(res.model);
@@ -67,6 +71,7 @@ export const SettingsModal = memo(function SettingsModal() {
   if (!settingsOpen) return null;
 
   const switchProvider = (next: ProviderKind) => {
+    touchedRef.current = true;
     setProvider(next);
     setBaseUrl(PRESETS[next].url);
     setModel(PRESETS[next].model);

@@ -12,6 +12,21 @@ RACE_ENGINEER_TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "get_race_summary",
+            "description": (
+                "Result of a race: grid, finish, retirements, every pit stop with the position "
+                "before and five laps later, and safety car laps."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"race_id": {"type": "string"}},
+                "required": ["race_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "get_race_calibration",
             "description": (
                 "Fetch calibrated physics parameters (base lap time, compound degradation slopes, "
@@ -83,6 +98,13 @@ RACE_ENGINEER_TOOLS: list[dict[str, Any]] = [
                             },
                             "required": ["pit_lap", "new_compound"],
                         },
+                    },
+                    "full_plan": {
+                        "type": "boolean",
+                        "description": (
+                            "True if overrides are the complete list of stops (empty: no stop at "
+                            "all). False changes or adds only the given stops."
+                        ),
                     },
                     "reactive_rivals": {
                         "type": "boolean",

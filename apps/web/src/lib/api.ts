@@ -8,6 +8,7 @@ import type {
   CatalogStandingsResponse,
   ChampionshipSimResponse,
   ChatResponse,
+  GameChatContext,
   ContinuationRequest,
   ContinuationResponse,
   DestructorsLedger,
@@ -168,15 +169,17 @@ export const f1Api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  chatAi: (
-    raceId: string,
-    message: string,
-    history: Array<{ role: string; content: string }>,
-    language: "tr" | "en" = "tr"
-  ) =>
+  chatAi: (payload: {
+    race_id: string;
+    message: string;
+    history: Array<{ role: string; content: string }>;
+    language: "tr" | "en";
+    selected_driver?: string;
+    game?: GameChatContext;
+  }) =>
     fetchJson<ChatResponse>("/api/v1/ai/chat", {
       method: "POST",
-      body: JSON.stringify({ race_id: raceId, message, history, language }),
+      body: JSON.stringify(payload),
     }),
   getAiSuggestions: (payload: {
     race_id: string;
@@ -185,6 +188,7 @@ export const f1Api = {
     active_tab?: string;
     history?: Array<{ role: string; content: string }>;
     force_refresh?: boolean;
+    game?: GameChatContext;
   }) =>
     fetchJson<SuggestionsResponse>("/api/v1/ai/suggestions", {
       method: "POST",

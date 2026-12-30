@@ -536,6 +536,22 @@ export interface ToolCallAudit {
   summary: string;
 }
 
+/** All the AI may know during a game: laps already driven, nothing of the hidden result. */
+export interface GameChatContext {
+  driver: string;
+  lap: number;
+  total_laps: number;
+  cars: Array<{
+    position: number;
+    driver: string;
+    compound: string;
+    tyre_age: number;
+    tyre_life_pct: number | null;
+    retired: boolean;
+  }>;
+  orders: string[];
+}
+
 export interface ChatResponse {
   reply: string;
   mode: "ollama" | "openai_compatible" | "deterministic_offline" | string;

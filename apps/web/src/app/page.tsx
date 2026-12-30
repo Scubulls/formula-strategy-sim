@@ -59,6 +59,7 @@ import type {
   ReplayWindow,
   SessionMeta,
   StintRecord,
+  GameChatContext,
   TelemetrySample,
   TrackResponse,
   WeatherSample,
@@ -656,6 +657,31 @@ export default function HomePage() {
   );
   const gameFinished = gameEnd != null && reachedRef.current >= gameEnd;
   const gameDriverOut = Boolean(gameRunning && knownStates?.[gameDriver]?.retired);
+  // The chat may know what the player sees, and nothing after it
+  const gameChat = useMemo<GameChatContext | null>(() => {
+    if (!gameRunning || gameFinished || !activeContinuation) return null;
+    return {
+      driver: gameDriver,
+      lap: settledLap ?? activeContinuation.from_lap,
+      total_laps: activeContinuation.total_laps,
+      // Empty before the first simulated lap, but still a game: the chat must stay closed to the result
+      cars: Object.values(knownStates ?? {})
+        .sort((a, b) => a.pos - b.pos)
+        .map((s) => ({
+          position: s.pos,
+          driver: s.driver,
+          compound: s.compound,
+          tyre_age: s.tyre_age,
+          tyre_life_pct: s.tyre_life_pct == null ? null : Math.round(s.tyre_life_pct),
+          retired: s.retired,
+        })),
+      orders: (activeGame?.request.game?.orders ?? []).slice(-10).map((o) => {
+        const { lap, ...rest } = o;
+        const what = Object.entries(rest).filter(([, v]) => v != null);
+        return `L${lap} ${what.map(([k, v]) => `${k}=${v}`).join(" ")}`;
+      }),
+    };
+  }, [gameRunning, gameFinished, activeContinuation, knownStates, gameDriver, settledLap, activeGame]);
   const lastLapByDriver = useMemo(() => {
     const out: Record<string, number> = {};
     for (const l of laps) out[l.Driver] = Math.max(out[l.Driver] ?? 0, l.LapNumber);
@@ -969,7 +995,7 @@ export default function HomePage() {
         </main>
       )}
 
-      <AiEngineerDrawer aiHealth={aiHealth} />
+      <AiEngineerDrawer aiHealth={aiHealth} game={gameChat} />
       <SettingsModal />
       <ContinuationModal
         windowInfo={windowInfo}

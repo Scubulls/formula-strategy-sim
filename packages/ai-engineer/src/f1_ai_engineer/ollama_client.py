@@ -28,6 +28,10 @@ class OllamaSettings(BaseSettings):
     api_key: str = ""
 
 
+# Reasoning models may think for minutes before a short answer
+MAX_REPLY_TOKENS = 900
+_NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
+
 _THOUGHT_RE = re.compile(r"<(?:thought|think)>.*?</(?:thought|think)>", re.DOTALL | re.IGNORECASE)
 
 
@@ -101,13 +105,15 @@ class OllamaClient:
         )
 
     def reconfigure(self, cfg: AIProviderConfig) -> None:
+        self.api_key = self._key_for(cfg)
         self.provider = cfg.provider
         self.base_url = cfg.base_url.rstrip("/")
         self.model = cfg.model
-        if cfg.api_key:
-            self.api_key = cfg.api_key
-        elif cfg.provider == "ollama":
-            self.api_key = ""
+
+    def _key_for(self, cfg: AIProviderConfig) -> str:
+        """An empty key means the saved one, but never send it to another server."""
+        same_server = cfg.base_url.rstrip("/") == self.base_url and cfg.provider == self.provider
+        return cfg.api_key or (self.api_key if same_server else "")
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -120,7 +126,7 @@ class OllamaClient:
         provider = cfg.provider if cfg else self.provider
         base_url = (cfg.base_url if cfg else self.base_url).rstrip("/")
         model = cfg.model if cfg else self.model
-        api_key = cfg.api_key if cfg else self.api_key
+        api_key = self._key_for(cfg) if cfg else self.api_key
 
         if provider == "offline":
             return OllamaHealth(
@@ -169,7 +175,9 @@ class OllamaClient:
             )
 
         model_installed = any(
-            m == model or m.startswith(f"{model}:") for m in installed
+            # Either side may name the quantisation: "gemma" and "gemma:Q8" are the same model
+            m == model or m.startswith(f"{model}:") or model.startswith(f"{m}:")
+            for m in installed
         ) or (bool(installed) and not model)
 
         return OllamaHealth(
@@ -230,6 +238,7 @@ class OllamaClient:
                 "model": self.model,
                 "messages": oai_messages,
                 "temperature": temperature,
+                "max_tokens": MAX_REPLY_TOKENS,
             }
             if tools:
                 body["tools"] = tools
@@ -238,7 +247,9 @@ class OllamaClient:
             async with httpx.AsyncClient(
                 timeout=self.settings.ollama_timeout_sec, transport=self._transport
             ) as client:
-                resp = await client.post(url, json=body, headers=self._headers())
+                resp = await client.post(url, json={**body, **_NO_THINKING}, headers=self._headers())
+                if resp.status_code in (400, 422):  # a server that does not know the extra field
+                    resp = await client.post(url, json=body, headers=self._headers())
                 resp.raise_for_status()
                 data = resp.json()
 

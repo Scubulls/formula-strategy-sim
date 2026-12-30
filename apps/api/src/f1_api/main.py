@@ -888,7 +888,7 @@ def create_app(
             "provider": cfg.provider,
             "base_url": cfg.base_url,
             "model": cfg.model,
-            "has_api_key": bool(cfg.api_key),
+            "has_api_key": bool(ollama.api_key),
             "health": health.model_dump(),
         }
 

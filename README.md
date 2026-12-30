@@ -5,7 +5,7 @@
 ![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
-**F1 Strategy Sim** is an open-source, broadcast-grade **Formula 1 telemetry replay, real-weather radar, counterfactual strategy simulator, crash cost ledger, and zero-hallucination local AI Race Engineer** platform.
+**F1 Strategy Sim** is an open-source, broadcast-grade **Formula 1 telemetry replay, real-weather radar, counterfactual strategy simulator, crash cost ledger, and fact-grounded local AI Race Engineer** platform.
 
 It supports both **English (`EN`)** and **Turkish (`TR`)** across the entire web UI and local AI engine, with a one-click `TR | EN` switcher in the top broadcast bar.
 
@@ -55,6 +55,7 @@ It supports both **English (`EN`)** and **Turkish (`TR`)** across the entire web
 ### 8. Local AI Race Engineer (Ollama / Unsloth / LM Studio) + Fine-Tune Export
 - Live **Settings** modal supporting **Ollama**, **OpenAI-compatible servers** (Unsloth Studio, LM Studio, vLLM, llama.cpp), and **Deterministic Offline Mode**.
 - **Key-Point Dataset Router:** Fetches exact verified facts from race calibrations, battle DNA, weather radar, destructors ledger, and season standings in a single grounded prompt (`tools=None` for matched intents) to prevent tool-calling loops on local GGUF models (verified live with `unsloth/gemma-4-12b-it-GGUF`).
+- **Race Summary Facts and Game Mode Safety:** Open questions ("why did Ferrari lose?") are answered from the real result, stops and laps led. While a game runs, the engineer only knows the laps driven so far.
 - **Dynamic AI Suggestions:** Context-aware quick-prompt chips generated dynamically by your local AI based on the active race, selected drivers, weather, tab, and conversation history (`POST /api/v1/ai/suggestions`).
 - **English-First Token-Efficient Pipeline & Language Guard:** Internal prompts are sent in compact English to minimize token usage and improve local-model accuracy, then automatically translated to Turkish when `TR` mode is active. A built-in CJK/foreign-script guard detects stray Chinese, Japanese, Korean, Cyrillic, or Arabic output and translates or safely falls back to the target language.
 - **1-Click Unsloth LoRA Dataset Export:** Download a ChatML `.jsonl` training file generated directly from your local telemetry and calibrations (`/api/v1/ai/export-unsloth-dataset`).
