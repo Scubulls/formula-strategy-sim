@@ -416,6 +416,57 @@ def test_a_game_order_leaves_every_earlier_lap_alone(flag_mode: str, manual_pit:
     assert changed  # the orders did something
 
 
+def _energy_game(*orders: GameOrder, year: int = 2024, **kwargs):
+    baseline = _baseline()
+    baseline.calibration.year = year
+    return simulate_race_continuation(
+        baseline=baseline,
+        laps_df=_laps(),
+        from_lap=10,
+        flag_mode="green_only",
+        monte_carlo_runs=60,
+        game=GameRequest(driver="BBB", orders=list(orders), **kwargs),
+    )
+
+
+def test_fuel_and_battery_run_out_and_never_change_earlier_laps() -> None:
+    plain = _energy_game()
+    assert {(r.battery_pct, r.fuel_laps) for r in plain.game.laps} == {(50.0, 0.5)}
+    played = _energy_game(GameOrder(lap=15, battery="deploy", fuel="rich"))
+    rows = {r.lap: r for r in played.game.laps}
+    for old, new in zip(plain.lap_frames, played.lap_frames, strict=True):
+        assert old.lap >= 15 or old == new
+    # Four laps of charge and ten of fuel, then normal use with one warning each
+    assert [r.lap for r in played.game.laps if r.battery == "deploy"] == [15, 16, 17, 18]
+    assert [r.lap for r in played.game.laps if r.fuel == "rich"] == list(range(15, 25))
+    assert rows[18].battery_pct == 0.0 and rows[24].fuel_laps == 0.0
+    codes = [(w.code, w.lap) for w in played.game.warnings]
+    assert codes.count(("battery_empty", 19)) == 1 and codes.count(("fuel_empty", 25)) == 1
+    assert sum(c.startswith(("battery_", "fuel_")) for c, _ in codes) == 2
+
+
+def test_the_battery_matters_more_from_2026() -> None:
+    def gained(year: int) -> float:
+        def finish(*orders: GameOrder) -> float:
+            result = _energy_game(*orders, year=year)
+            return next(
+                d.lap_time_sec
+                for d in result.lap_frames[4].drivers
+                if d.driver == "BBB"
+            )
+
+        return finish() - finish(GameOrder(lap=15, battery="deploy"))
+
+    assert gained(2026) > 2 * gained(2025) > 0
+
+
+def test_charging_first_costs_more_than_deploying_gives_back() -> None:
+    for year in (2025, 2026):
+        rules = game_module.energy_rules(year)
+        assert rules.harvest_sec > -rules.deploy_sec > 0
+        assert rules.lean_sec > -rules.rich_sec > 0
+
+
 def test_game_odds_do_not_know_what_happens_next(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = _game(odds_from_lap=20)
     luck = continuation.GameLuck

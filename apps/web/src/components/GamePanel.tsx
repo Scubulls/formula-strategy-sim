@@ -9,17 +9,18 @@ import {
   gameDriver,
   gameSession,
   nextOrderLap,
-  orderedPace,
+  orderedMode,
   recordAnswer,
   toldChance,
   visibleRace,
   visibleWarnings,
   type ChanceKey,
+  type GameMode,
   type GameLogEntry,
   type GameView,
 } from "@/lib/gameMode";
 import { useI18n } from "@/lib/i18n";
-import type { ContinuationRequest, ContinuationResponse, GameOdds, GameOrder, GamePace } from "@/types/api";
+import type { ContinuationRequest, ContinuationResponse, GameOdds, GameOrder } from "@/types/api";
 
 export interface GamePanelProps {
   continuation: ContinuationResponse;
@@ -77,7 +78,6 @@ export function GamePanel({
 
   const orders = useMemo(() => request.game?.orders ?? [], [request]);
   const next = nextOrderLap(currentLap, continuation.total_laps);
-  const pace = orderedPace(orders, currentLap + 1);
   const pending = orders.find((o) => o.pit_compound && o.lap > (view.lap ?? continuation.from_lap));
   const tyre = view.state?.compound ?? null;
   const chosen = compound ?? (tyre === "HARD" ? "MEDIUM" : "HARD");
@@ -99,10 +99,34 @@ export function GamePanel({
     </p>
   ));
 
-  const paces: Array<{ id: GamePace; label: string; hint: string }> = [
-    { id: "push", label: pick("Bastır", "Push"), hint: pick("hızlı, lastik yer", "faster, wears tyres") },
-    { id: "normal", label: "Normal", hint: pick("dengeli", "balanced") },
-    { id: "save", label: pick("Koru", "Save"), hint: pick("yavaş, lastik korur", "slower, saves tyres") },
+  const modes: Array<{ key: GameMode; title: string; options: Array<{ id: string; label: string; hint: string }> }> = [
+    {
+      key: "pace",
+      title: pick("Tempo", "Pace"),
+      options: [
+        { id: "push", label: pick("Bastır", "Push"), hint: pick("hızlı, lastik yer", "faster, wears tyres") },
+        { id: "normal", label: "Normal", hint: pick("dengeli", "balanced") },
+        { id: "save", label: pick("Koru", "Save"), hint: pick("yavaş, lastik korur", "slower, saves tyres") },
+      ],
+    },
+    {
+      key: "battery",
+      title: pick("Pil", "Battery"),
+      options: [
+        { id: "deploy", label: pick("Boşalt", "Deploy"), hint: pick("hızlı, pili harcar", "faster, drains it") },
+        { id: "normal", label: "Normal", hint: pick("dengeli", "balanced") },
+        { id: "harvest", label: pick("Doldur", "Harvest"), hint: pick("yavaş, pili doldurur", "slower, charges it") },
+      ],
+    },
+    {
+      key: "fuel",
+      title: pick("Yakıt", "Fuel"),
+      options: [
+        { id: "rich", label: pick("Harca", "Spend"), hint: pick("biraz hızlı", "a little faster") },
+        { id: "normal", label: "Normal", hint: pick("dengeli", "balanced") },
+        { id: "lean", label: pick("Tasarruf", "Save fuel"), hint: pick("biraz yavaş", "a little slower") },
+      ],
+    },
   ];
   const chanceName: Record<ChanceKey, string> = {
     win_prob: pick("Kazanma", "Win"),
@@ -114,7 +138,7 @@ export function GamePanel({
   return (
     <section
       aria-label={pick(`Oyun modu: ${driver} yarış mühendisi`, `Game mode: race engineer for ${driver}`)}
-      className="f1-glass-panel rounded-xl w-full max-w-[320px] max-h-full overflow-y-auto text-slate-200"
+      className="f1-glass-panel rounded-xl w-full lg:max-w-[320px] lg:max-h-full lg:overflow-y-auto text-slate-200"
     >
       <header className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10">
         <h2 className="flex items-center gap-2 text-sm font-bold text-white">
@@ -137,32 +161,43 @@ export function GamePanel({
             <CarStatus view={view} flag={flag} />
             {notes}
 
-            <fieldset disabled={!canOrder} className="space-y-1.5">
-              <legend className="flex w-full items-center justify-between text-xs">
-                <strong className="text-white">{pick("Tempo", "Pace")}</strong>
-                <span className="text-slate-400">
-                  {next == null ? pick("son tur", "last lap") : pick(`emirler ${lapTag(next)} itibarıyla`, `orders count from ${lapTag(next)}`)}
-                </span>
-              </legend>
-              <div className="grid grid-cols-3 gap-1.5">
-                {paces.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    aria-pressed={pace === p.id}
-                    onClick={() => pace !== p.id && next != null && onOrder({ lap: next, pace: p.id, pit_compound: null })}
-                    className={`rounded-lg border px-1 py-2 text-center transition-colors disabled:cursor-not-allowed ${FOCUS} ${
-                      pace === p.id
-                        ? "bg-white border-white text-[#0B0E14]"
-                        : "border-white/15 text-white enabled:hover:bg-white/10 disabled:text-slate-400"
-                    }`}
-                  >
-                    <span className="block text-sm font-bold">{p.label}</span>
-                    <span className={`block text-[11px] leading-tight ${pace === p.id ? "text-slate-700" : "text-slate-400"}`}>{p.hint}</span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            {modes.map((m, i) => {
+              const active = orderedMode(orders, m.key, currentLap + 1);
+              return (
+                <fieldset key={m.key} disabled={!canOrder} className="space-y-1.5">
+                  <legend className="flex w-full items-center justify-between text-xs">
+                    <strong className="text-white">{m.title}</strong>
+                    {i === 0 && (
+                      <span className="text-slate-400">
+                        {next == null ? pick("son tur", "last lap") : pick(`emirler ${lapTag(next)} itibarıyla`, `orders count from ${lapTag(next)}`)}
+                      </span>
+                    )}
+                  </legend>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {m.options.map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        aria-pressed={active === o.id}
+                        onClick={() =>
+                          active !== o.id &&
+                          next != null &&
+                          onOrder({ lap: next, pace: null, pit_compound: null, [m.key]: o.id })
+                        }
+                        className={`rounded-lg border px-1 py-1.5 text-center transition-colors disabled:cursor-not-allowed ${FOCUS} ${
+                          active === o.id
+                            ? "bg-white border-white text-[#0B0E14]"
+                            : "border-white/15 text-white enabled:hover:bg-white/10 disabled:text-slate-400"
+                        }`}
+                      >
+                        <span className="block text-sm font-bold">{o.label}</span>
+                        <span className={`block text-[11px] leading-tight ${active === o.id ? "text-slate-700" : "text-slate-400"}`}>{o.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              );
+            })}
 
             <fieldset disabled={!canOrder || next === continuation.total_laps} className="space-y-1.5">
               <legend className="text-xs font-bold text-white">{pick("Pit stop: takılacak lastik", "Pit stop: tyre to fit")}</legend>
@@ -225,8 +260,8 @@ export function GamePanel({
 
         <p className="border-t border-white/10 pt-2 text-[11px] leading-snug text-slate-400">
           {pick(
-            "Bastır ve Koru etkileri oyun varsayımıdır, ölçülmüş veri değildir.",
-            "The effects of Push and Save are game assumptions, not measurements."
+            "Tempo, pil ve yakıt etkileri oyun varsayımıdır, ölçülmüş veri değildir. Araçların gerçek pil ve yakıt durumu yayımlanmaz.",
+            "Pace, battery and fuel effects are game assumptions, not measurements. Teams do not publish real battery or fuel levels."
           )}
         </p>
       </div>
@@ -250,6 +285,14 @@ function warningText(code: string, pick: (tr: string, en: string) => string): st
       return pick("Tek tip lastikle bitirdin; gerçekte bu ceza getirir.", "You finished on one compound; in reality that means a penalty.");
     case "pit_order_ignored":
       return pick("Pit emri uygulanamadı: çok erken ya da çok geç.", "The stop could not be made: too early or too late.");
+    case "fuel_empty":
+      return pick("Fazla yakıt kalmadı; araç normal yakıtla sürüyor.", "No spare fuel left; the car is back on normal fuel use.");
+    case "fuel_full":
+      return pick("Yeterince yakıt biriktirdin; tasarruf durdu.", "You have saved enough fuel; saving has stopped.");
+    case "battery_empty":
+      return pick("Pil boşaldı; yeniden hızlanmak için doldur.", "The battery is empty; harvest to use it again.");
+    case "battery_full":
+      return pick("Pil doldu; artık harcayabilirsin.", "The battery is full; you can deploy it now.");
     default:
       return code;
   }
@@ -294,6 +337,23 @@ function CarStatus({ view, flag }: { view: GameView; flag: string }) {
           <div className={`h-full rounded-full ${life < 20 ? "bg-red-400" : life < 45 ? "bg-amber-300" : "bg-emerald-400"}`} style={{ width: `${life}%` }} />
         </div>
       </div>
+      {view.energy?.battery_pct != null && view.energy.fuel_laps != null && (
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">{pick("Pil", "Battery")}</span>
+              <span className="text-white f1-tabular">{pick(`%${view.energy.battery_pct.toFixed(0)}`, `${view.energy.battery_pct.toFixed(0)}%`)}</span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-sky-400" style={{ width: `${view.energy.battery_pct}%` }} />
+            </div>
+          </div>
+          <div className="flex flex-col justify-between">
+            <span className="text-slate-400">{pick("Fazla yakıt", "Spare fuel")}</span>
+            <span className="text-white f1-tabular">{view.energy.fuel_laps.toFixed(2)} {pick("tur", "laps")}</span>
+          </div>
+        </div>
+      )}
       <p className="flex items-center justify-between text-[11px] text-slate-400">
         <span>{pick(`${lapTag(view.lap)} sonundaki durum`, `As of the end of ${lapTag(view.lap)}`)}</span>
         {flag !== "GREEN" && (
@@ -401,9 +461,15 @@ function OrderLog({
       </p>
     ) : null;
   }
-  const paceName: Record<GamePace, string> = {
-    push: pick("Bastır", "Push"), normal: "Normal", save: pick("Koru", "Save"),
+  const modeName: Record<string, string> = {
+    push: pick("Bastır", "Push"),
+    save: pick("Koru", "Save"),
+    deploy: pick("Pili boşalt", "Deploy battery"),
+    harvest: pick("Pili doldur", "Harvest"),
+    rich: pick("Yakıt harca", "Spend fuel"),
+    lean: pick("Yakıt tasarrufu", "Save fuel"),
   };
+  const told = (mode: string | null | undefined, normal: string) => mode && (modeName[mode] ?? normal);
   const posAt = (lap: number) => view.laps.find((l) => l.lap === lap)?.state.pos;
   return (
     <div className="border-t border-white/10 pt-2">
@@ -420,7 +486,9 @@ function OrderLog({
               <span className="min-w-0">
                 <span className="text-white">
                   {[
-                    e.order.pace && paceName[e.order.pace],
+                    told(e.order.pace, pick("Normal tempo", "Normal pace")),
+                    told(e.order.battery, pick("Pil normal", "Battery normal")),
+                    told(e.order.fuel, pick("Yakıt normal", "Fuel normal")),
                     e.order.pit_compound && pick(`Pit, ${tyreName(e.order.pit_compound)}`, `Stop, ${tyreName(e.order.pit_compound)}`),
                   ]
                     .filter(Boolean)

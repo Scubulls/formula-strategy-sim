@@ -370,6 +370,14 @@ export function ContinuationModal({
                 <span>{pick("Telemetri sınırı", "Telemetry limit")}: {lapTag(coveredLap)}</span>
                 <span>{lapTag(totalLaps)}</span>
               </div>
+              {fromLap < totalLaps * 0.25 && (
+                <p className="text-[11px] leading-snug text-amber-200">
+                  {pick(
+                    "Bu kadar erken bir turdan tahmin zayıftır: 2025–2026 yarışlarında, kimsenin yer değiştirmediğini varsaymaktan daha iyi çıkmadı.",
+                    "Forecasts from this early are weak: on 2025–2026 races they did no better than assuming nobody changes place."
+                  )}
+                </p>
+              )}
             </div>
 
             {/* Flag Probability Mode */}

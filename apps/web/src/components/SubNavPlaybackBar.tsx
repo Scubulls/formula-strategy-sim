@@ -74,7 +74,7 @@ export function SubNavPlaybackBar({
   }
 
   return (
-    <div className="h-11 bg-[#F8FAFC] text-[#0B0E14] flex items-center justify-between px-3 sm:px-4 border-b border-slate-300/80 shrink-0 text-xs gap-3">
+    <div className="min-h-11 flex-wrap md:flex-nowrap py-1.5 md:py-0 bg-[#F8FAFC] text-[#0B0E14] flex items-center justify-between px-3 sm:px-4 border-b border-slate-300/80 shrink-0 text-xs gap-3">
       {/* Unified Race Center Mode Switch */}
       <div className="flex items-center gap-1 bg-slate-200 p-0.5 rounded-lg shrink-0">
         <button
@@ -104,7 +104,7 @@ export function SubNavPlaybackBar({
       {/* Replay Scrubber (only visible in Replay mode) */}
       {raceCenterMode === "replay" ? (
         <>
-          <div className="flex items-center gap-2 flex-1 max-w-3xl">
+          <div className="order-last flex w-full items-center gap-2 md:order-none md:w-auto md:flex-1 max-w-3xl">
             <button
               type="button"
               onClick={togglePlaying}
@@ -124,7 +124,7 @@ export function SubNavPlaybackBar({
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
 
-            <span className="hidden md:inline text-[11px] font-mono f1-tabular font-bold text-[#E10600] shrink-0">
+            <span className="text-[11px] font-mono f1-tabular font-bold text-[#E10600] shrink-0">
               {lapTag(approxLap)}/{windowInfo?.total_laps ?? "--"}
             </span>
 
@@ -147,6 +147,14 @@ export function SubNavPlaybackBar({
             <span className="font-mono f1-tabular text-[11px] text-slate-500 w-12 shrink-0 hidden sm:inline">
               {formatClock(duration)}
             </span>
+            <button
+              type="button"
+              onClick={() => setPlaybackSpeed(SPEEDS[(SPEEDS.indexOf(playbackSpeed) + 1) % SPEEDS.length])}
+              aria-label={pick(`Hız ${playbackSpeed}x, değiştir`, `Speed ${playbackSpeed}x, change`)}
+              className="sm:hidden h-7 w-10 shrink-0 rounded bg-[#E10600] text-[11px] font-bold text-white"
+            >
+              {playbackSpeed}x
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -183,7 +191,8 @@ export function SubNavPlaybackBar({
               )}
             >
               <Sparkles className="w-3 h-3" />
-              <span className="hidden lg:inline">
+              <span className="sm:hidden">{inGame ? pick("OYUN", "GAME") : pick("SİM", "SIM")}</span>
+              <span className="hidden sm:inline md:hidden lg:inline">
                 {activeContinuation
                   ? `${inGame ? pick("OYUN", "GAME") : pick("SİM", "SIM")}: ${lapTag(activeContinuation.from_lap)}→${lapTag(activeContinuation.total_laps)}`
                   : pick("DEVAM SİM", "CONTINUE SIM")}
@@ -204,7 +213,7 @@ export function SubNavPlaybackBar({
 
             {estimatedPositions && (
               <span
-                className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold tracking-wider whitespace-nowrap"
+                className="hidden md:inline px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold tracking-wider whitespace-nowrap"
                 title={pick(
                   "Bu bölümde ölçülmüş araç konumu yok. Konum ve hız, gerçek tur ve sektör sürelerinden hesaplanıyor.",
                   "No measured car positions here. Position and speed are worked out from real lap and sector times."

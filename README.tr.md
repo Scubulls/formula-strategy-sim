@@ -30,7 +30,7 @@ Tüm arayüz ve AI motoru **Türkçe (`TR`)** ve **İngilizce (`EN`)** çift dil
    - 7–8 dakikalık kısmi OpenF1 yarışlarını (ör. T1–T6) damalı bayrağa kadar kesintisiz 60 FPS harita oynatmasıyla tamamlar.
    - **Gerçekçi Bayrak İhtimal Modeli:** Pist riski (Düşük/Orta/Yüksek) + yağış çarpanı + yakın takip trafiği + aşınmış lastik uçurumu + soğuma penceresi. Her yarışta rastgele bayrak zorlanmaz; **500 koşuluk Monte Carlo Bayrak Denetimi** ile şeffaf raporlanır.
    - Yalnızca başlangıç turunda bilinenleri kullanır: o ana kadarki turlar, hafta sonunun sıralama turları ve önceki yarışlar.
-   - **Oyun Modu (isteğe bağlı, varsayılan olarak kapalı):** Bir pilotun yarış mühendisi olursun. Yarış oynarken `Bastır / Normal / Koru` ve pit emri verir, her emrin kazanma, podyum ve puan ihtimalini nasıl değiştirdiğini görürsün. Gelecekteki olaylar zamanı gelene kadar saklıdır. Bastır ve Koru'nun gücü ölçüm değil, oyun varsayımıdır.
+   - **Oyun Modu (isteğe bağlı, varsayılan olarak kapalı):** Bir pilotun yarış mühendisi olursun. Yarış oynarken `Bastır / Normal / Koru` ve pit emri verir, her emrin kazanma, podyum ve puan ihtimalini nasıl değiştirdiğini görürsün. Pili ve fazla yakıtı da sen yönetirsin; 2022–2025 ile elektriğin çok daha önemli olduğu 2026 için kurallar ayrıdır. Gelecekteki olaylar zamanı gelene kadar saklıdır, sayfa yenilenince oyun kaldığı yerden açılır. Bu emirlerin gücü ölçüm değil, oyun varsayımıdır.
 
 4. **Head-to-Head Battle Mode + Viraj Sürüş DNA'sı**
    - Tam genişlik senkron **Hız**, **Gaz** ve **Delta (`Δt`)** grafikleri, 20 segment **Track Dominance** haritası ve viraj bazlı apex hızı / fren / gaza geçiş / `ms` fark tablosu.

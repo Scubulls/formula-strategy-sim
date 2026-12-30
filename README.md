@@ -33,7 +33,7 @@ It supports both **English (`EN`)** and **Turkish (`TR`)** across the entire web
 - **Calibrated Probabilistic Flags (Never Forced Randomly):** Flags depend on circuit risk tier (Low / Medium / High), real rain intensity multiplier, close-battle traffic density, tyre-cliff cars, and cooldown windows — verified via a transparent **500-run Monte Carlo Flag Audit** (`Clean Green %`, `VSC %`, `SC %`, `Red Flag %`).
 - Includes remaining tyre life `%`, FIA mandatory 2-compound rule, SC/VSC opportunistic stops, Red Flag free tyre changes, and automatic wet/dry crossovers.
 - **Uses only what was known at the start lap:** laps so far, that weekend's qualifying and earlier races.
-- **Game Mode (optional, off by default):** become one driver's race engineer. Order `Push / Normal / Save` and pit stops while the race plays, and see how each order moves the win, podium and points odds. Later events stay hidden until they happen. The strength of push and save is a game assumption, not a measurement.
+- **Game Mode (optional, off by default):** become one driver's race engineer. Order `Push / Normal / Save` and pit stops while the race plays, and see how each order moves the win, podium and points odds. Also manage the battery and spare fuel, with separate rules for 2022–2025 and for 2026, where electric power matters far more. Later events stay hidden until they happen, and a page reload picks the game up again. The strength of these orders is a game assumption, not a measurement.
 
 ### 4. Head-to-Head Battle Mode & Corner Driving DNA
 - Distance-aligned fastest-lap comparison with full-width synchronized **Speed**, **Throttle**, and **Cumulative Delta Time (`Δt`)** traces + **20-segment Track Dominance** circuit map.

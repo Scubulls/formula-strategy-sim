@@ -462,7 +462,7 @@ export function WeatherRadarPanel({
     .reverse();
 
   return (
-    <aside className="w-[286px] bg-[#0F131C]/95 border-l border-white/10 flex flex-col shrink-0 overflow-y-auto p-3 space-y-2.5">
+    <aside className="order-5 w-full lg:order-none lg:w-[286px] bg-[#0F131C]/95 border-l border-white/10 flex flex-col shrink-0 lg:overflow-y-auto p-3 space-y-2.5">
       {/* Real Historical Weather Radar Card */}
       <div className="bg-[#131722] rounded-xl border border-white/10 overflow-hidden">
         {/* Header */}

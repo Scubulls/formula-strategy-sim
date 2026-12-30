@@ -755,12 +755,16 @@ export interface ContinuationRequest {
 }
 
 export type GamePace = "push" | "normal" | "save";
+export type GameFuel = "rich" | "normal" | "lean";
+export type GameBattery = "deploy" | "normal" | "harvest";
 
 /** What the player told the driver, in force from `lap` on. */
 export interface GameOrder {
   lap: number;
   /** Null leaves the pace as it is. */
   pace: GamePace | null;
+  fuel?: GameFuel | null;
+  battery?: GameBattery | null;
   /** Null is no stop; otherwise the tyre to fit at the end of `lap`. */
   pit_compound: string | null;
 }
@@ -788,6 +792,12 @@ export interface GameLap {
   tyre_life_pct?: number | null;
   compound?: string | null;
   position?: number | null;
+  /** Used on this lap; "normal" when the order could not be followed. */
+  fuel?: GameFuel;
+  battery?: GameBattery;
+  /** Left after this lap: laps of fuel beyond the finish, and charge. */
+  fuel_laps?: number;
+  battery_pct?: number;
 }
 
 export interface GameWarning {
@@ -799,6 +809,10 @@ export interface GameWarning {
     | "forced_stop_compound"
     | "compound_rule_broken"
     | "pit_order_ignored"
+    | "fuel_empty"
+    | "fuel_full"
+    | "battery_empty"
+    | "battery_full"
     | (string & {});
   lap?: number | null;
 }

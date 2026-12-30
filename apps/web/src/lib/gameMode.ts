@@ -3,8 +3,8 @@ import type {
   ContinuationRequest,
   ContinuationResponse,
   GameOdds,
+  GameLap,
   GameOrder,
-  GamePace,
   GameWarning,
 } from "@/types/api";
 
@@ -27,6 +27,8 @@ export function addOrder(orders: GameOrder[], order: GameOrder): GameOrder[] {
     {
       lap: order.lap,
       pace: order.pace ?? same?.pace ?? null,
+      fuel: order.fuel ?? same?.fuel ?? null,
+      battery: order.battery ?? same?.battery ?? null,
       pit_compound: order.pit_compound ?? same?.pit_compound ?? null,
     },
   ];
@@ -38,9 +40,15 @@ export function gameDriver(cont: ContinuationResponse, request: ContinuationRequ
   ).toUpperCase();
 }
 
-/** The pace last asked for, also when it only starts on the next lap. */
-export function orderedPace(orders: GameOrder[], upToLap: number): GamePace {
-  return orders.filter((o) => o.pace && o.lap <= upToLap).at(-1)?.pace ?? "normal";
+export type GameMode = "pace" | "fuel" | "battery";
+
+/** The mode last asked for, also when it only starts on the next lap. */
+export function orderedMode<K extends GameMode>(
+  orders: GameOrder[],
+  key: K,
+  upToLap: number
+): NonNullable<GameOrder[K]> | "normal" {
+  return orders.filter((o) => o[key] && o.lap <= upToLap).at(-1)?.[key] ?? "normal";
 }
 
 // --- What the player may see ----------------------------------------------------------------
@@ -56,6 +64,8 @@ export interface GameView {
   finishPos: number | null;
   /** The laps of the car up to now, oldest first. */
   laps: Array<{ lap: number; state: ContinuationDriverLapState }>;
+  /** Fuel and battery after `lap`. */
+  energy: GameLap | null;
 }
 
 /**
@@ -73,6 +83,7 @@ export function visibleRace(
 ): GameView {
   const view: GameView = {
     lap: null, state: null, ahead: null, behind: null, status: "running", finishPos: null, laps: [],
+    energy: null,
   };
   const current = cont.lap_frames.find((f) => f.lap === currentLap);
   const starts = current?.drivers.filter((d) => !d.retired).map((d) => d.lap_start_sec) ?? [];
@@ -101,6 +112,7 @@ export function visibleRace(
   if (!frame || !mine) return view;
   view.lap = mine.lap;
   view.state = mine.state;
+  view.energy = cont.game?.laps?.find((l) => l.lap === mine.lap) ?? null;
 
   const front = frame.drivers.find((d) => !d.retired && d.pos === mine.state.pos - 1);
   if (front) {
@@ -144,7 +156,7 @@ export function visibleWarnings(
     if (w.lap > now) return false;
     if (view.status === "flag") return w.code === "compound_rule_broken";
     // News of something that happened goes stale; a decision stays due until the next stop.
-    const news = w.code.startsWith("forced_stop") || w.code === "pit_order_ignored";
+    const news = /^(forced_stop|fuel_|battery_|pit_order_ignored)/.test(w.code);
     return news ? now - w.lap < 3 : canStop && w.lap >= lastStop;
   });
   return open.filter((w, i) => open.findIndex((x) => x.code === w.code) === i);
@@ -213,6 +225,17 @@ export function gameSession(request: ContinuationRequest, driver: string): GameS
   return session;
 }
 
+/** The order log and the odds at the start, as text that survives a page reload. */
+export function packSession(request: ContinuationRequest, driver: string): GameSession {
+  const session = gameSession(request, driver);
+  // A comparison still being worked out is lost with the page
+  return { ...session, entries: session.entries.map((e) => ({ ...e, before: e.before ?? null })) };
+}
+
+export function unpackSession(request: ContinuationRequest, driver: string, saved: GameSession): void {
+  Object.assign(gameSession(request, driver), saved);
+}
+
 /**
  * Takes in a new answer. Returns the entry whose effect is still open with the request that
  * settles it: the current one minus the new order. Comparing with the odds shown before would
@@ -223,6 +246,7 @@ export function recordAnswer(
   request: ContinuationRequest,
   cont: ContinuationResponse
 ): { entry: GameLogEntry; request: ContinuationRequest } | null {
+  const MODES = ["pace", "fuel", "battery", "pit_compound"] as const;
   const orders = request.game?.orders ?? [];
   const odds = cont.game?.odds ?? null;
   if (orders.length === 0) {
@@ -233,7 +257,7 @@ export function recordAnswer(
     return null;
   }
   const same = (a: GameOrder | undefined, b: GameOrder) =>
-    a?.lap === b.lap && a.pace === b.pace && a.pit_compound === b.pit_compound;
+    a?.lap === b.lap && MODES.every((k) => (a[k] ?? null) === (b[k] ?? null));
   const order = orders[orders.length - 1];
   const old = session.orders.find((o) => o.lap === order.lap);
   let entry = session.entries.at(-1);
@@ -244,6 +268,8 @@ export function recordAnswer(
       order: {
         lap: order.lap,
         pace: old?.pace === order.pace ? null : order.pace,
+        fuel: old?.fuel === order.fuel ? null : order.fuel,
+        battery: old?.battery === order.battery ? null : order.battery,
         pit_compound: old?.pit_compound === order.pit_compound ? null : order.pit_compound,
       },
       after: odds,

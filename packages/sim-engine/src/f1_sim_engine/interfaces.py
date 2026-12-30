@@ -219,10 +219,12 @@ class BacktestReport(BaseModel):
 
 
 class GameOrder(BaseModel):
-    """What the user told the driver on one lap. A pace holds until the next one."""
+    """What the user told the driver on one lap. Pace, fuel and battery hold until the next one."""
 
     lap: int = Field(ge=1)
     pace: str | None = Field(default=None, pattern="^(push|normal|save)$")
+    fuel: str | None = Field(default=None, pattern="^(rich|normal|lean)$")
+    battery: str | None = Field(default=None, pattern="^(deploy|normal|harvest)$")
     # Stop at the end of this lap for these tyres
     pit_compound: str | None = Field(
         default=None, pattern="^(SOFT|MEDIUM|HARD|INTERMEDIATE|WET)$"
@@ -242,7 +244,8 @@ class GameRequest(BaseModel):
 class GameWarning(BaseModel):
     """tyre_critical, compound_rule_due, wrong_tyres: act now. forced_stop_tyre and
     forced_stop_compound: the engine had to stop the car. compound_rule_broken: the finish breaks
-    the two-compound rule. pit_order_ignored: too early or too late to stop."""
+    the two-compound rule. pit_order_ignored: too early or too late to stop. fuel_empty, fuel_full,
+    battery_empty, battery_full: the order cannot be followed any more, the car runs normally."""
 
     code: str
     lap: int
@@ -254,6 +257,11 @@ class GameLap(BaseModel):
     tyre_life_pct: float
     compound: str
     position: int
+    # Used on this lap, and left after it. Fuel is counted in laps beyond the finish.
+    fuel: str = "normal"
+    battery: str = "normal"
+    fuel_laps: float = 0.0
+    battery_pct: float = 0.0
 
 
 class GameOdds(BaseModel):

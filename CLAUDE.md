@@ -35,7 +35,9 @@ Yedek: `Desktop\Apex_yedek.zip` (22 Aralık'tan kurtarılan ilk hâl, sonraki d�
 - What-if tüm yarışı kullanır. Gerçek plan aynen verilirse hiçbir pilotun sonucu değişmemeli; gerçekte çekilen araç geri dönmez; yağmurlu yarış `WetRaceError` (422 `wet_race`) verir
 - SC/VSC pit kaybı herkesin yavaşladığı süreyi içermez ve normal pitten pahalı olamaz
 - Devam Sim yalnızca başlangıç turuna kadarki turları, sıralama turlarını ve önceki yarışları kullanır. Yarışın devamını tahmine sızdırma
-- Oyun Modu varsayılan olarak kapalı; kapalıyken sonuçlar birebir aynı kalmalı. Emir, kendinden önceki turları değiştiremez; arayüz geleceği göstermemeli. Bastır/Koru güçleri oyun varsayımıdır, ölçüm değildir
+- Oyun Modu varsayılan olarak kapalı; kapalıyken sonuçlar birebir aynı kalmalı. Emir, kendinden önceki turları değiştiremez; arayüz geleceği göstermemeli. Tempo, pil ve yakıt güçleri oyun varsayımıdır, ölçüm değildir
+- Pil ve yakıt (`game.py`, `EnergyRules`) yalnızca emirlere bağlıdır, bayraklardan etkilenmez. 2022–2025 ve 2026 ayrıdır:
+  elektrik motoru 120 kW'tan 350 kW'a çıktı, pil 4 MJ. Biriktirmek, harcamanın kazandırdığından pahalı kalmalı
 - `data/processed/race_history.json`: 93 yarışın özeti, git dışı. Silinirse Devam Sim yalnızca inen yarışlardan öğrenir
 - `replay_fill.py`: telemetrisi olmayan bölümlerde araç konumunu tur sürelerinden hesaplar (`estimated: true`)
 - `race_story.py`: Hikâye verisi, pit/lastik kayıtlarını pit çıkış turlarına göre okurken düzeltir
@@ -59,29 +61,24 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 - `lib/useTelemetryBuffer.ts`: oynatma tamponu; en son istenen an kazanır, eski yarışın cevabı atılır
 - `lib/urlState.ts`: adres çubuğunda yarış, sekme, pilot, tur
 - `components/RaceStoryView.tsx` + `charts/`: Hikâye. `charts/StrategyVerdict.tsx`: strateji karar kartı
-- `components/GamePanel.tsx`, `lib/gameMode.ts`, `lib/gameSession.ts`: Oyun Modu
+- `components/GamePanel.tsx`, `lib/gameMode.ts`, `lib/gameSession.ts`: Oyun Modu. `lib/gameSave.ts`: sayfa yenilenince oyunu geri açar (`sessionStorage`)
+- 1024 pikselin altında Yarış Merkezi tek sütundur, harita üstte sabit kalır
 
 ### Bilinen eksikler
 - İlk turlarda motor "herkes yerinde kalır" tahmininden iyi değil; yağmurlu yarışlarda zayıf
 - Devam Sim, Macaristan 2022 tam 67. turdan başlatılırsa çekilen BOT'u geri getiriyor (80 yarışta 7 benzer durum; `continuation.py`)
 - What-if'te lastik aşınmasının üst sınırı yok: pitsiz Soft planı 900 saniyeden fazla kaybettiriyor
 - Hesaplanan konumlarda gaz, fren ve vites yaklaşık; Kapışma yalnızca gerçek telemetrili turları karşılaştırır
-- Telefon düzeni eksik: dar ekranda harita çok küçülüyor, Kapışma seçicileri taşıyor
 - İndirmede ilerleme bilgisi yok; canlı yayın sırasında OpenF1 ücretli hesap istiyor, arayüz bunu söylemiyor
-- İngilizcede büyük harfler noktalı İ gösteriyor ("PROBABİLİTY")
 - `npm audit`: Next üzerinden gelen postcss'te 2 bulgu
-- Oyun sırasında sayfa yenilenirse oyun uyarısız kapanıyor
-- Denenmedi: `BASLAT.bat` (sunucular açıkken ikinci kez çalıştırmak sorun çıkarabilir), gerçek ekranda oynatma akıcılığı. `scripts/dev.ps1` `.next` klasörünü siler; `next dev` açıkken çalıştırma
+- Güvenlik aracı turlarında pil dolmuyor, yakıt tasarrufu olmuyor (oyun sadeleştirmesi)
+- Denenmedi: gerçek telefonda kullanım (yalnızca 375x812 tarayıcı boyutunda bakıldı), `BASLAT.bat` hiç kurulum olmayan bilgisayarda
 
 ## Sıradaki işler
-1. Telefon düzeni ve oynatma akıcılığı (`page.tsx` her karede tüm sayfayı çiziyor)
+1. Oynatma akıcılığı (`page.tsx` her karede tüm sayfayı çiziyor)
 2. İndirme ilerlemesi ve canlı yayın mesajı
-3. `BASLAT.bat`'ı dene
-4. Yeni sezon yarışları gelince motoru, ayarlarına dokunmadan `scripts/measure_engine.py` ile sına
-5. Oyun Modu'na yakıt ve pil (ERS) yönetimi (kullanıcı istedi). Kurallar yıla göre ayrılmalı: 2022–2025'te pilin payı küçük,
-   2026'da gücün yaklaşık yarısı elektrikten. Açık veride yakıt ve pil durumu yok: etkiler oyun varsayımı olarak etiketlenmeli,
-   Oyun Modu kapalıyken sonuçlar değişmemeli. Kodlamadan önce FIA teknik kurallarındaki sınırları doğrula
-6. Yerel AI (Gemma/Qwen, Unsloth) bağlantısı: kullanıcı bunu bilerek EN SONA bıraktı.
+3. Yeni sezon yarışları gelince motoru, ayarlarına dokunmadan `scripts/measure_engine.py` ile sına
+4. Yerel AI (Gemma/Qwen, Unsloth) bağlantısı: kullanıcı bunu bilerek EN SONA bıraktı.
    Başlarken `orchestrator.py`'deki `delta_vs_actual_sec` kullanımını ve yeni hata kodlarını kontrol et
 
 Git: özel depo `Scubulls/f1-strategy-sim`. Her push için kullanıcı onayı gerekir.

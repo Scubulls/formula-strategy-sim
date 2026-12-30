@@ -546,7 +546,7 @@ export function TrackMapCanvas({
   };
 
   return (
-    <div ref={containerRef} className="relative flex-1 bg-[#0B0E14] overflow-hidden min-h-[420px]">
+    <div ref={containerRef} className="relative flex-1 bg-[#0B0E14] overflow-hidden lg:min-h-[420px]">
       <canvas
         ref={canvasRef}
         onClick={handleCanvasClick}
@@ -683,7 +683,7 @@ export function TrackMapCanvas({
         </button>
       </div>
 
-      <div className="absolute bottom-3 left-3 f1-glass-panel rounded-lg px-3 py-1.5 flex items-center gap-3 text-[10px] text-slate-300">
+      <div className="absolute bottom-3 left-3 f1-glass-panel rounded-lg px-3 py-1.5 hidden sm:flex items-center gap-3 text-[10px] text-slate-300">
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-0.5 bg-[#10B981] inline-block" /> DRS
         </span>

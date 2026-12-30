@@ -857,7 +857,7 @@ def _run_continuation_monte_carlo(
         if game is not None:
             order_now = game.order(lap)
             expected_t += extra_cost[comp] * extra
-            expected_t[:, focus] += order_now.lap_time_sec
+            expected_t[:, focus] += game.lap_time(lap)
         lap_t = expected_t + rng.normal(0.0, LAP_NOISE_SEC, size=shape)
         if rain >= 0.8:
             lap_t += np.where(on_wets, 0.0, min(18.0, 7.5 + rain * 2.8))
@@ -1135,7 +1135,7 @@ def simulate_race_continuation(
     luck: GameLuck | None = None
     odds_from = safe_from
     if game is not None:
-        plan_of_user = GamePlan(game, safe_from, total_laps)
+        plan_of_user = GamePlan(game, safe_from, total_laps, cal.year)
         if plan_of_user.driver not in baseline.drivers:
             raise ValueError(f"Driver '{plan_of_user.driver}' not found in '{baseline.race_id}'.")
         focus, focus_schedule = plan_of_user.driver, {}
@@ -1427,7 +1427,7 @@ def simulate_race_continuation(
                 cal.base_lap_time_sec + fuel + evo + tyre_delta + drv_pace + form[d]
             )
             if played is not None:
-                expected_t[d] += played.order(lap).lap_time_sec + float(
+                expected_t[d] += played.lap_time(lap) + float(
                     extra_wear_cost(mdl, extra_wear)
                 )
             lap_t = expected_t[d] + (
@@ -1564,6 +1564,7 @@ def simulate_race_continuation(
             )
 
             if plan_of_user is not None and d == focus:
+                energy = plan_of_user.energy(lap)
                 game_laps.append(
                     GameLap(
                         lap=lap,
@@ -1571,6 +1572,10 @@ def simulate_race_continuation(
                         tyre_life_pct=t_life_end,
                         compound=st_d["compound"],
                         position=pos_i,
+                        fuel=energy.fuel,
+                        battery=energy.battery,
+                        fuel_laps=energy.fuel_laps,
+                        battery_pct=energy.battery_pct,
                     )
                 )
                 _game_warnings(

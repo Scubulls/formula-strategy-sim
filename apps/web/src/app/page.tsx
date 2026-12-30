@@ -22,6 +22,7 @@ import { WeatherRadarPanel } from "@/components/WeatherRadarPanel";
 import { f1Api } from "@/lib/api";
 import { sampleContinuationAtTime } from "@/lib/continuationReplay";
 import { addOrder } from "@/lib/gameMode";
+import { forgetGame, readSavedGame, saveGame } from "@/lib/gameSave";
 import {
   buildCrossings,
   firstOpenLap,
@@ -123,6 +124,11 @@ export default function HomePage() {
     aiHealthVersion,
   } = useRaceStore();
   const { isEn, pick, fmtPct } = useI18n();
+
+  // Capital letters follow the page language: Turkish would write "PROBABİLİTY"
+  useEffect(() => {
+    document.documentElement.lang = isEn ? "en" : "tr";
+  }, [isEn]);
 
   const [races, setRaces] = useState<SessionMeta[]>([]);
   const [presets, setPresets] = useState<PresetRace[]>([]);
@@ -408,10 +414,53 @@ export default function HomePage() {
     ]
   );
 
+  // A page reload picks the game up where it was, paused.
+  const resumeTriedRef = useRef(false);
+  const [resuming, setResuming] = useState(false);
+  useEffect(() => {
+    if (!urlReady || !raceReady || resumeTriedRef.current) return;
+    resumeTriedRef.current = true;
+    const saved = readSavedGame(raceId);
+    if (!saved) {
+      forgetGame();
+      return;
+    }
+    setResuming(true);
+    f1Api
+      .continueSimulation(raceId, saved.request)
+      .then((cont) => {
+        const now = useRaceStore.getState();
+        if (now.raceId !== raceId || now.activeContinuation) return;
+        handleStartContinuation(cont, saved.request);
+        reachedRef.current = Math.max(cont.handoff_time_sec, saved.reachedSec);
+        timeRef.current = Math.min(saved.timeSec, reachedRef.current);
+        setDisplayTimeSec(timeRef.current);
+        sampleAtTime(timeRef.current);
+        setIsPlaying(false);
+      })
+      // Kept in storage: the next reload tries again
+      .catch(() => null)
+      .finally(() => setResuming(false));
+  }, [urlReady, raceReady, raceId, handleStartContinuation, sampleAtTime, setIsPlaying]);
+
+  useEffect(() => {
+    if (!activeGame) return;
+    const save = () => saveGame(activeGame.request, timeRef.current, reachedRef.current);
+    save();
+    window.addEventListener("pagehide", save);
+    return () => window.removeEventListener("pagehide", save);
+  }, [activeGame]);
+
   // However a game ends, put the screen back as it was before.
   const gameRunning = activeGame != null;
+  const hadGameRef = useRef(false);
   useEffect(() => {
-    if (gameRunning) return;
+    if (gameRunning) {
+      hadGameRef.current = true;
+      return;
+    }
+    if (hadGameRef.current) forgetGame();
+    hadGameRef.current = false;
     orderSeqRef.current += 1;
     pendingRequestRef.current = null;
     holdRef.current = null;
@@ -785,7 +834,7 @@ export default function HomePage() {
   const visibleError = bootError ?? (needsRace ? raceError : null);
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0B0E14]">
+    <div className="h-dvh w-full flex flex-col overflow-hidden bg-[#0B0E14]">
       <TopBroadcastBar races={races} aiHealth={aiHealth} />
       <SubNavPlaybackBar
         windowInfo={windowInfo}
@@ -840,9 +889,21 @@ export default function HomePage() {
           </div>
         </main>
       ) : (
-        <main className="flex-1 flex min-h-0 overflow-hidden">
+        <main
+          className={`flex-1 flex min-h-0 ${
+            // On a phone the race center is one column under a map that stays in view
+            activeTab === "tracker" && raceCenterMode === "replay"
+              ? "flex-col overflow-y-auto lg:flex-row lg:overflow-hidden"
+              : "overflow-hidden"
+          }`}
+        >
           {activeTab === "tracker" && raceCenterMode === "replay" && (
             <>
+              {resuming && (
+                <p role="status" className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0B0E14] shadow-lg">
+                  {pick("Oyunun kaldığı yerden açılıyor…", "Picking up your game…")}
+                </p>
+              )}
               <LeaderboardStrip
                 drivers={drivers}
                 stints={stints}
@@ -853,6 +914,7 @@ export default function HomePage() {
                 continuationStates={shownStates}
               />
               <RadialTelemetryGauge
+                compact={gameRunning}
                 driver={selectedDriverObj}
                 sample={selectedSample}
                 laps={laps}
@@ -864,7 +926,7 @@ export default function HomePage() {
                 handoffTimeSec={contDriverStates ? (activeContinuation?.handoff_time_sec ?? null) : null}
                 simState={shownStates?.[selectedDriver] ?? null}
               />
-              <div className="relative flex-1 flex min-w-0">
+              <div className="sticky top-0 z-20 order-1 flex h-[40dvh] min-h-[220px] w-full min-w-0 shrink-0 border-b border-white/10 bg-[#0B0E14] lg:relative lg:order-none lg:h-auto lg:w-auto lg:flex-1 lg:shrink lg:border-b-0 lg:bg-transparent">
                 <TrackMapCanvas
                   track={track}
                   drivers={drivers}
@@ -901,7 +963,7 @@ export default function HomePage() {
                 </div>
               </div>
               {activeGame && activeContinuation && (
-                <aside className="w-[312px] shrink-0 overflow-y-auto border-l border-white/10 bg-[#0F131C]/95 p-2">
+                <aside className="order-2 w-full shrink-0 border-white/10 bg-[#0F131C]/95 p-2 lg:order-none lg:w-[312px] lg:overflow-y-auto lg:border-l">
                   <GamePanel
                     continuation={activeContinuation}
                     request={activeGame.request}

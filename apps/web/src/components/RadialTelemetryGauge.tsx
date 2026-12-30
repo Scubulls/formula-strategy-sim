@@ -15,6 +15,8 @@ import type {
 } from "@/types/api";
 
 interface RadialTelemetryGaugeProps {
+  /** Leave the panel out where the game panel needs its room. */
+  compact?: boolean;
   driver: DriverInfo | undefined;
   sample: TelemetrySample | null;
   laps: LapRecord[];
@@ -44,6 +46,7 @@ function arcPath(cx: number, cy: number, r: number, startAngle: number, endAngle
 }
 
 export function RadialTelemetryGauge({
+  compact = false,
   driver,
   sample,
   laps,
@@ -148,7 +151,11 @@ export function RadialTelemetryGauge({
   };
 
   return (
-    <section className="w-[262px] bg-[#131722]/95 border-r border-white/10 flex flex-col justify-between p-3.5 shrink-0 overflow-y-auto gap-3">
+    <section
+      className={`order-4 w-full lg:order-none lg:w-[262px] bg-[#131722]/95 border-r border-white/10 flex flex-col justify-between p-3.5 shrink-0 lg:overflow-y-auto gap-3 ${
+        compact ? "lg:hidden xl:flex" : ""
+      }`}
+    >
       <div className="space-y-3">
         <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-white/10">
           <div className="flex items-center gap-2.5 min-w-0">

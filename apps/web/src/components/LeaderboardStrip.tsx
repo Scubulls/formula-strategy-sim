@@ -50,8 +50,8 @@ export function LeaderboardStrip({
     pits.find((p) => p.driver === drv && (p.lap === currentLap || p.lap === currentLap - 1));
 
   return (
-    <aside className="w-[214px] bg-[#0F131C]/95 border-r border-white/10 flex flex-col overflow-y-auto shrink-0 select-none">
-      <div className="px-2.5 py-1.5 text-[9px] font-bold tracking-[0.12em] text-slate-400 border-b border-white/10 grid grid-cols-[20px_1fr_42px_32px_34px] gap-1 items-center sticky top-0 bg-[#0F131C] z-10">
+    <aside className="order-3 w-full lg:order-none lg:w-[214px] bg-[#0F131C]/95 border-r border-white/10 flex flex-col lg:overflow-y-auto shrink-0 select-none">
+      <div className="px-2.5 py-1.5 text-[9px] font-bold tracking-[0.12em] text-slate-400 border-b border-white/10 grid grid-cols-[20px_1fr_42px_32px_34px] gap-1 items-center lg:sticky lg:top-0 bg-[#0F131C] z-10">
         <span className="text-center">P</span>
         <span>{pick("PİLOT", "DRIVER")}</span>
         <span className="text-right">{pick("PİT", "PIT")}</span>
