@@ -1,7 +1,7 @@
 "use client";
 
 import { Bot, Eye, Loader2, RefreshCw, Send, Settings, Sparkles, Wrench, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useRaceStore } from "@/store/useRaceStore";
@@ -20,7 +20,7 @@ interface UiMessage {
   sim?: SimulationResponse | null;
 }
 
-export function AiEngineerDrawer({ aiHealth }: AiEngineerDrawerProps) {
+export const AiEngineerDrawer = memo(function AiEngineerDrawer({ aiHealth }: AiEngineerDrawerProps) {
   const {
     raceId,
     selectedDriver,
@@ -348,4 +348,4 @@ export function AiEngineerDrawer({ aiHealth }: AiEngineerDrawerProps) {
       </form>
     </aside>
   );
-}
+});

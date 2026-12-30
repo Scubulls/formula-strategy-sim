@@ -11,7 +11,7 @@ import {
   Sparkles,
   Timer,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/Modal";
 import { compoundColor, compoundLetter, f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -48,7 +48,7 @@ const FLAG_BADGE_STYLE: Record<string, string> = {
   RED: "bg-red-500/25 text-red-200 border-red-400/50",
 };
 
-export function ContinuationModal({
+export const ContinuationModal = memo(function ContinuationModal({
   windowInfo,
   currentLap,
   drivers,
@@ -161,8 +161,8 @@ export function ContinuationModal({
       } else {
         setError(
           pick(
-            "Çalışan API oyun modunu henüz tanımıyor. Uygulamayı kapatıp BASLAT.bat ile yeniden aç.",
-            "The running API does not know Game Mode yet. Close the app and reopen it with BASLAT.bat."
+            "Çalışan API oyun modunu henüz tanımıyor. Uygulamayı kapatıp START.bat ile yeniden aç.",
+            "The running API does not know Game Mode yet. Close the app and reopen it with START.bat."
           )
         );
       }
@@ -741,4 +741,4 @@ export function ContinuationModal({
           )}
     </Modal>
   );
-}
+});

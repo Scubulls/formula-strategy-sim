@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useRaceStore, type AppLocale } from "@/store/useRaceStore";
 
 const COMPASS_TR = ["K", "KD", "D", "GD", "G", "GB", "B", "KB"] as const;
@@ -31,9 +32,16 @@ export function formatDateLocalized(iso: string | undefined, locale: AppLocale):
 export function useI18n() {
   const locale = useRaceStore((s) => s.locale);
   const setLocale = useRaceStore((s) => s.setLocale);
-  const isEn = locale === "en";
-  const pick = (tr: string, en: string): string => (isEn ? en : tr);
-  const boundLapTag = (lap: number | string): string => lapTag(lap, locale);
-  const boundFmtPct = (value: number, decimals = 1): string => fmtPct(value, decimals, locale);
-  return { locale, setLocale, isEn, pick, lapTag: boundLapTag, fmtPct: boundFmtPct };
+  // Same functions until the language changes, so they can be used in memo and effect lists
+  return useMemo(() => {
+    const isEn = locale === "en";
+    return {
+      locale,
+      setLocale,
+      isEn,
+      pick: (tr: string, en: string): string => (isEn ? en : tr),
+      lapTag: (lap: number | string): string => lapTag(lap, locale),
+      fmtPct: (value: number, decimals = 1): string => fmtPct(value, decimals, locale),
+    };
+  }, [locale, setLocale]);
 }

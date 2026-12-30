@@ -15,7 +15,7 @@ import {
   Swords,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { importRace, openImportedRace } from "@/lib/raceImport";
@@ -39,7 +39,7 @@ const NAV_ITEMS: Array<{ id: AppTab; tr: string; en: string; icon: React.ReactNo
 
 const YEARS = [2026, 2025, 2024, 2023, 2022];
 
-export function TopBroadcastBar({ races, aiHealth }: TopBroadcastBarProps) {
+export const TopBroadcastBar = memo(function TopBroadcastBar({ races, aiHealth }: TopBroadcastBarProps) {
   const {
     raceId,
     setRaceId,
@@ -366,4 +366,4 @@ export function TopBroadcastBar({ races, aiHealth }: TopBroadcastBarProps) {
       )}
     </header>
   );
-}
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Swords } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { compoundColor, f1Api, formatLapTime } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useRaceStore } from "@/store/useRaceStore";
@@ -11,7 +11,7 @@ interface BattleModeViewProps {
   drivers: DriverInfo[];
 }
 
-export function BattleModeView({ drivers }: BattleModeViewProps) {
+export const BattleModeView = memo(function BattleModeView({ drivers }: BattleModeViewProps) {
   const {
     raceId,
     selectedDriver,
@@ -702,4 +702,4 @@ export function BattleModeView({ drivers }: BattleModeViewProps) {
       )}
     </div>
   );
-}
+});

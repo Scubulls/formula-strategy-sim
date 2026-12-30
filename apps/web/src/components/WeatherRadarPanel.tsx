@@ -16,7 +16,7 @@ import {
   Timer,
   Wind,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { compoundLetter, f1Api } from "@/lib/api";
 import { compassDir, formatDateLocalized, useI18n } from "@/lib/i18n";
 import type {
@@ -127,7 +127,7 @@ function ConditionIcon({ category, className }: { category: string | undefined; 
   }
 }
 
-export function WeatherRadarPanel({
+export const WeatherRadarPanel = memo(function WeatherRadarPanel({
   raceId,
   windowInfo,
   track,
@@ -179,7 +179,9 @@ export function WeatherRadarPanel({
     const progress = Math.min(1, elapsed / dur);
     // Map full race span across ~2 hours starting at lights-out hour frame
     const hoursElapsed = progress * Math.min(2.2, Math.max(1.0, maxIdx - lightsOutIdx));
-    return Math.min(maxIdx, Math.max(0, lightsOutIdx + hoursElapsed));
+    // In steps of half a minute: every new value draws the whole rain field again
+    const frame = Math.round((lightsOutIdx + hoursElapsed) * 100) / 100;
+    return Math.min(maxIdx, Math.max(0, frame));
   }, [radar, windowInfo, currentTimeSec]);
 
   const effectiveFrameFloat = manualFrameIdx != null ? manualFrameIdx : autoFrameFloat;
@@ -764,4 +766,4 @@ export function WeatherRadarPanel({
       </div>
     </aside>
   );
-}
+});

@@ -3,13 +3,15 @@
 import { Compass, Crosshair, RotateCcw, Tag, Wind, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import type { LiveFrames } from "@/lib/liveFrame";
+import { pitRejoin } from "@/lib/pitRejoin";
 import { useRaceStore, type LabelMode } from "@/store/useRaceStore";
 import type {
   ContinuationFlagType,
   DriverInfo,
   PitStopRecord,
+  RaceCalibration,
   SimulationResponse,
-  TelemetrySample,
   TrackResponse,
   WeatherSample,
 } from "@/types/api";
@@ -18,8 +20,8 @@ interface TrackMapCanvasProps {
   track: TrackResponse | null;
   drivers: DriverInfo[];
   positions: Record<string, number>;
-  samplesByDriver: Record<string, TelemetrySample>;
-  trailsByDriver: Record<string, Array<{ x: number; y: number; throttle: number; brake: number }>>;
+  live: LiveFrames;
+  calibration: RaceCalibration | null;
   pits: PitStopRecord[];
   weather: WeatherSample | null;
   currentLap: number;
@@ -31,9 +33,6 @@ interface TrackMapCanvasProps {
   isSimContinuationActive?: boolean;
   /** Cars on the map still belong to an earlier moment. */
   positionsPending?: boolean;
-  pitLossSec?: number;
-  baseLapSec?: number;
-  rejoinMarker?: { norm_x: number; norm_y: number; isCleanAir: boolean; nearestRival: string | null } | null;
 }
 
 interface LabelBox {
@@ -82,8 +81,8 @@ export function TrackMapCanvas({
   track,
   drivers,
   positions,
-  samplesByDriver,
-  trailsByDriver,
+  live,
+  calibration,
   pits,
   weather,
   currentLap,
@@ -94,7 +93,6 @@ export function TrackMapCanvas({
   continuationFlagCause,
   isSimContinuationActive,
   positionsPending,
-  rejoinMarker,
 }: TrackMapCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -133,35 +131,27 @@ export function TrackMapCanvas({
     driverMetaRef.current = map;
   }, [drivers, positions]);
 
-  useEffect(() => {
+  // The still part of the map (track, pit lane, corners), kept until something in its key changes.
+  const stillRef = useRef<{ canvas: HTMLCanvasElement; key: unknown[] } | null>(null);
+
+  const draw = () => {
     const canvas = canvasRef.current;
     const { w, h } = size;
     if (!canvas || w === 0 || h === 0) return;
+    const { samples: samplesByDriver, trails: trailsByDriver } = live.current;
 
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.floor(w * dpr));
-    canvas.height = Math.max(1, Math.floor(h * dpr));
+    const pxW = Math.max(1, Math.floor(w * dpr));
+    const pxH = Math.max(1, Math.floor(h * dpr));
+    // Setting the size, even to the same value, makes the browser build a new canvas
+    if (canvas.width !== pxW) canvas.width = pxW;
+    if (canvas.height !== pxH) canvas.height = pxH;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     if (!track || track.points.length < 2) return;
-
-    ctx.strokeStyle = "rgba(255,255,255,0.025)";
-    ctx.lineWidth = 1;
-    for (let gx = 0; gx < w; gx += 48) {
-      ctx.beginPath();
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, h);
-      ctx.stroke();
-    }
-    for (let gy = 0; gy < h; gy += 48) {
-      ctx.beginPath();
-      ctx.moveTo(0, gy);
-      ctx.lineTo(w, gy);
-      ctx.stroke();
-    }
 
     const pad = 44;
     const viewScale = Math.min(w - pad * 2, h - pad * 2) * zoom;
@@ -181,130 +171,171 @@ export function TrackMapCanvas({
 
     const pts = track.points;
 
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    pts.forEach((p, idx) => {
-      const [sx, sy] = toScreen(p.norm_x, p.norm_y);
-      if (idx === 0) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
-    });
-    ctx.closePath();
-    ctx.strokeStyle = "rgba(255,255,255,0.12)";
-    ctx.lineWidth = Math.max(12, 16 * zoom);
-    ctx.stroke();
-    ctx.strokeStyle = "#1E2534";
-    ctx.lineWidth = Math.max(9, 12 * zoom);
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    ctx.strokeStyle = "#10B981";
-    ctx.lineWidth = 3;
-    ctx.setLineDash([6, 5]);
-    let inDrs = false;
-    ctx.beginPath();
-    pts.forEach((p) => {
-      const [sx, sy] = toScreen(p.norm_x, p.norm_y);
-      if (p.drs_active) {
-        if (!inDrs) {
-          ctx.moveTo(sx, sy);
-          inDrs = true;
-        } else {
-          ctx.lineTo(sx, sy);
-        }
-      } else {
-        inDrs = false;
-      }
-    });
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
     const activePitNow = pits.some((p) => p.lap === currentLap);
-    if (track.pit_lane) {
-      const pl = track.pit_lane;
-      const [teX, teY] = toScreen(pl.track_entry.norm_x, pl.track_entry.norm_y);
-      const [inX, inY] = toScreen(pl.entry.norm_x, pl.entry.norm_y);
-      const [bxX, bxY] = toScreen(pl.box.norm_x, pl.box.norm_y);
-      const [exX, exY] = toScreen(pl.exit.norm_x, pl.exit.norm_y);
-      const [txX, txY] = toScreen(pl.track_exit.norm_x, pl.track_exit.norm_y);
+
+    const drawStill = (ctx: CanvasRenderingContext2D) => {
+      ctx.strokeStyle = "rgba(255,255,255,0.025)";
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < w; gx += 48) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, h);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy < h; gy += 48) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(w, gy);
+        ctx.stroke();
+      }
 
       ctx.save();
-      ctx.strokeStyle = activePitNow ? "#FBBF24" : "rgba(251,191,36,0.65)";
-      ctx.lineWidth = activePitNow ? 3.5 : 2.5;
-      ctx.setLineDash([5, 4]);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
       ctx.beginPath();
-      ctx.moveTo(teX, teY);
-      ctx.lineTo(inX, inY);
-      ctx.lineTo(bxX, bxY);
-      ctx.lineTo(exX, exY);
-      ctx.lineTo(txX, txY);
+      pts.forEach((p, idx) => {
+        const [sx, sy] = toScreen(p.norm_x, p.norm_y);
+        if (idx === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = Math.max(12, 16 * zoom);
+      ctx.stroke();
+      ctx.strokeStyle = "#1E2534";
+      ctx.lineWidth = Math.max(9, 12 * zoom);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.strokeStyle = "#10B981";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 5]);
+      let inDrs = false;
+      ctx.beginPath();
+      pts.forEach((p) => {
+        const [sx, sy] = toScreen(p.norm_x, p.norm_y);
+        if (p.drs_active) {
+          if (!inDrs) {
+            ctx.moveTo(sx, sy);
+            inDrs = true;
+          } else {
+            ctx.lineTo(sx, sy);
+          }
+        } else {
+          inDrs = false;
+        }
+      });
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
 
-      const drawPitBadge = (px: number, py: number, label: string, highlight = false) => {
-        ctx.fillStyle = highlight ? "#F59E0B" : "#1E293B";
-        ctx.strokeStyle = "#F59E0B";
-        ctx.lineWidth = 1.2;
-        const bw = label.length * 5.6 + 10;
+      if (track.pit_lane) {
+        const pl = track.pit_lane;
+        const [teX, teY] = toScreen(pl.track_entry.norm_x, pl.track_entry.norm_y);
+        const [inX, inY] = toScreen(pl.entry.norm_x, pl.entry.norm_y);
+        const [bxX, bxY] = toScreen(pl.box.norm_x, pl.box.norm_y);
+        const [exX, exY] = toScreen(pl.exit.norm_x, pl.exit.norm_y);
+        const [txX, txY] = toScreen(pl.track_exit.norm_x, pl.track_exit.norm_y);
+
+        ctx.save();
+        ctx.strokeStyle = activePitNow ? "#FBBF24" : "rgba(251,191,36,0.65)";
+        ctx.lineWidth = activePitNow ? 3.5 : 2.5;
+        ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        ctx.roundRect(px - bw / 2, py - 8, bw, 15, 4);
-        ctx.fill();
+        ctx.moveTo(teX, teY);
+        ctx.lineTo(inX, inY);
+        ctx.lineTo(bxX, bxY);
+        ctx.lineTo(exX, exY);
+        ctx.lineTo(txX, txY);
         ctx.stroke();
-        ctx.font = "700 8px var(--font-mono), monospace";
-        ctx.fillStyle = highlight ? "#0B0E14" : "#FDE68A";
+        ctx.setLineDash([]);
+
+        const drawPitBadge = (px: number, py: number, label: string, highlight = false) => {
+          ctx.fillStyle = highlight ? "#F59E0B" : "#1E293B";
+          ctx.strokeStyle = "#F59E0B";
+          ctx.lineWidth = 1.2;
+          const bw = label.length * 5.6 + 10;
+          ctx.beginPath();
+          ctx.roundRect(px - bw / 2, py - 8, bw, 15, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = "700 8px var(--font-mono), monospace";
+          ctx.fillStyle = highlight ? "#0B0E14" : "#FDE68A";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, px, py);
+        };
+        drawPitBadge(inX, inY + 14, pick("PİT GİRİŞ", "PIT IN"));
+        drawPitBadge(
+          bxX,
+          bxY - 14,
+          activePitNow ? pick("PİT BOX • AKTİF", "PIT BOX • ACTIVE") : pick("PİT BOX", "PIT BOX"),
+          activePitNow
+        );
+        drawPitBadge(exX, exY + 14, pick("PİT ÇIKIŞ", "PIT EXIT"));
+        ctx.restore();
+      }
+
+      const [sfX, sfY] = toScreen(pts[0].norm_x, pts[0].norm_y);
+      ctx.save();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.strokeStyle = "#E10600";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sfX, sfY, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      if (labelMode !== "minimal") {
+        ctx.save();
+        ctx.font = "600 8.5px var(--font-mono), monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(label, px, py);
-      };
-      drawPitBadge(inX, inY + 14, pick("PİT GİRİŞ", "PIT IN"));
-      drawPitBadge(
-        bxX,
-        bxY - 14,
-        activePitNow ? pick("PİT BOX • AKTİF", "PIT BOX • ACTIVE") : pick("PİT BOX", "PIT BOX"),
-        activePitNow
-      );
-      drawPitBadge(exX, exY + 14, pick("PİT ÇIKIŞ", "PIT EXIT"));
-      ctx.restore();
-    }
-
-    const [sfX, sfY] = toScreen(pts[0].norm_x, pts[0].norm_y);
-    ctx.save();
-    ctx.fillStyle = "#FFFFFF";
-    ctx.strokeStyle = "#E10600";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(sfX, sfY, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    if (labelMode !== "minimal") {
-      ctx.save();
-      ctx.font = "600 8.5px var(--font-mono), monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const seenCorners = new Set<number>();
-      for (const c of track.corners) {
-        if (seenCorners.has(c.number)) continue;
-        seenCorners.add(c.number);
-        const [cx, cy] = toScreen(c.norm_x, c.norm_y);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-        ctx.strokeStyle = "rgba(255,255,255,0.16)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(cx, cy - 11, 7.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#94A3B8";
-        ctx.fillText(String(c.number).padStart(2, "0"), cx, cy - 10.5);
+        const seenCorners = new Set<number>();
+        for (const c of track.corners) {
+          if (seenCorners.has(c.number)) continue;
+          seenCorners.add(c.number);
+          const [cx, cy] = toScreen(c.norm_x, c.norm_y);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+          ctx.strokeStyle = "rgba(255,255,255,0.16)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy - 11, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#94A3B8";
+          ctx.fillText(String(c.number).padStart(2, "0"), cx, cy - 10.5);
+        }
+        ctx.restore();
       }
+    };
+
+    if (followSelected) {
+      // The view moves with the car, so nothing stands still
+      ctx.save();
+      drawStill(ctx);
       ctx.restore();
+    } else {
+      const key = [track, w, h, dpr, zoom, labelMode, locale, activePitNow];
+      let still = stillRef.current;
+      if (!still || still.key.some((v, i) => v !== key[i])) {
+        const layer = still?.canvas ?? document.createElement("canvas");
+        layer.width = pxW;
+        layer.height = pxH;
+        const layerCtx = layer.getContext("2d");
+        if (!layerCtx) return;
+        layerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawStill(layerCtx);
+        still = { canvas: layer, key };
+        stillRef.current = still;
+      }
+      ctx.drawImage(still.canvas, 0, 0, pxW / dpr, pxH / dpr);
     }
 
+    ctx.save();
     const selTrail = trailsByDriver[selectedDriver];
     if (selTrail && selTrail.length > 1) {
       for (let i = 1; i < selTrail.length; i++) {
@@ -456,7 +487,10 @@ export function TrackMapCanvas({
     }
 
     // Live Pit Rejoin Ghost Marker ("PIT ÇIKIŞ")
-    if (showRejoin && rejoinMarker) {
+    const rejoinMarker = showRejoin
+      ? pitRejoin(track, samplesByDriver, selectedDriver, calibration)
+      : null;
+    if (rejoinMarker) {
       const [rx, ry] = toScreen(rejoinMarker.norm_x, rejoinMarker.norm_y);
       const rc = rejoinMarker.isCleanAir ? "#22D3EE" : "#F97316";
       ctx.save();
@@ -490,12 +524,20 @@ export function TrackMapCanvas({
       ctx.fillText(tagText, rx, ry - 19.5);
       ctx.restore();
     }
+    ctx.restore();
+  };
+  const drawRef = useRef(draw);
+
+  useEffect(() => {
+    drawRef.current = draw;
+    draw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     size,
     track,
     positions,
-    samplesByDriver,
-    trailsByDriver,
+    live,
+    calibration,
     pits,
     selectedDriver,
     zoom,
@@ -505,12 +547,15 @@ export function TrackMapCanvas({
     currentLap,
     labelMode,
     showRejoin,
-    rejoinMarker,
     locale,
   ]);
 
+  // While playing, the cars move without React.
+  useEffect(() => live.subscribe(() => drawRef.current()), [live]);
+
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current || !containerRef.current || !track) return;
+    const samplesByDriver = live.current.samples;
     const rect = canvasRef.current.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;

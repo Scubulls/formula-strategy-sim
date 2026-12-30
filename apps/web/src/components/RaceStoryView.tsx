@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, BookOpen, Loader2, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { LapAxisArea } from "@/components/charts/LapAxisArea";
 import { LapLinesChart, type LineMode } from "@/components/charts/LapLinesChart";
 import { TyreStripChart } from "@/components/charts/TyreStripChart";
@@ -29,7 +29,7 @@ export interface RaceStoryViewProps {
 type LoadError = "old-api" | "missing" | "failed";
 type EventFilter = "key" | "stops" | "all";
 
-export function RaceStoryView({ raceId, currentLap, onSeekLap }: RaceStoryViewProps) {
+export const RaceStoryView = memo(function RaceStoryView({ raceId, currentLap, onSeekLap }: RaceStoryViewProps) {
   const { pick, isEn, lapTag } = useI18n();
   const [loaded, setLoaded] = useState<{ raceId: string; story: RaceStory } | null>(null);
   const [error, setError] = useState<{ raceId: string; kind: LoadError; text: string } | null>(null);
@@ -63,8 +63,8 @@ export function RaceStoryView({ raceId, currentLap, onSeekLap }: RaceStoryViewPr
       "old-api": [
         pick("API'nin güncellenmesi gerekiyor", "The API needs an update"),
         pick(
-          "Çalışan API bu sayfayı henüz tanımıyor. Uygulamayı kapatıp BASLAT.bat ile yeniden aç.",
-          "The running API does not know this page yet. Close the app and start it again with BASLAT.bat."
+          "Çalışan API bu sayfayı henüz tanımıyor. Uygulamayı kapatıp START.bat ile yeniden aç.",
+          "The running API does not know this page yet. Close the app and start it again with START.bat."
         ),
       ],
       missing: [
@@ -123,7 +123,7 @@ export function RaceStoryView({ raceId, currentLap, onSeekLap }: RaceStoryViewPr
   return (
     <StoryBody key={raceId} story={story} currentLap={currentLap} onSeekLap={onSeekLap} pick={pick} isEn={isEn} lapTag={lapTag} />
   );
-}
+});
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (

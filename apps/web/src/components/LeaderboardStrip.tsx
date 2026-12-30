@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { compoundColor, compoundLetter } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useRaceStore } from "@/store/useRaceStore";
@@ -22,7 +23,7 @@ interface LeaderboardStripProps {
   continuationStates?: Record<string, KnownState> | null;
 }
 
-export function LeaderboardStrip({
+export const LeaderboardStrip = memo(function LeaderboardStrip({
   drivers,
   stints,
   pits,
@@ -165,4 +166,4 @@ export function LeaderboardStrip({
       </div>
     </aside>
   );
-}
+});

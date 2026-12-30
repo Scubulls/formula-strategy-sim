@@ -13,7 +13,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { StrategyVerdict } from "@/components/charts/StrategyVerdict";
 import { ApiError, compoundColor, f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -108,7 +108,7 @@ function isOneCompound(plan: Plan): boolean {
   return used.size < 2 && !used.has("INTERMEDIATE") && !used.has("WET");
 }
 
-export function StrategyLabView({
+export const StrategyLabView = memo(function StrategyLabView({
   meta,
   drivers,
   stints,
@@ -1233,4 +1233,4 @@ export function StrategyLabView({
       )}
     </div>
   );
-}
+});

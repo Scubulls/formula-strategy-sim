@@ -35,6 +35,8 @@ import {
   type KnownState,
 } from "@/lib/gameSession";
 import { useI18n } from "@/lib/i18n";
+import { useLiveFrames, type LiveFrame, type TrailPoint } from "@/lib/liveFrame";
+import { pitRejoin } from "@/lib/pitRejoin";
 import { buildLapStarts, buildSectorBests, raceLapAt } from "@/lib/raceTime";
 import { buildLapCrossings, runningOrder } from "@/lib/runningOrder";
 import { readUrlState, writeUrlState } from "@/lib/urlState";
@@ -62,6 +64,9 @@ import type {
 } from "@/types/api";
 
 const CHUNK_SEC = 45;
+
+/** While playing, everything but the map and the speed dial is redrawn this often. */
+const PANEL_INTERVAL_MS = 100;
 
 /** At high speed the replay needs a longer runway than one normal chunk. */
 const chunkFor = (speed: number) => Math.max(CHUNK_SEC, speed * 3);
@@ -154,15 +159,13 @@ export default function HomePage() {
 
   const timeRef = useRef<number>(0);
   const telemetry = useTelemetryBuffer();
+  const live = useLiveFrames();
   const pendingLapRef = useRef<number | null>(null);
   const [urlReady, setUrlReady] = useState(false);
   const [positionsPending, setPositionsPending] = useState(false);
 
   const [displayTimeSec, setDisplayTimeSec] = useState(0);
   const [samplesByDriver, setSamplesByDriver] = useState<Record<string, TelemetrySample>>({});
-  const [trailsByDriver, setTrailsByDriver] = useState<
-    Record<string, Array<{ x: number; y: number; throttle: number; brake: number }>>
-  >({});
   const [contDriverStates, setContDriverStates] = useState<Record<
     string,
     ContinuationDriverLapState
@@ -233,21 +236,29 @@ export default function HomePage() {
       .catch(() => null);
   }, [aiHealthVersion]);
 
-  const sampleAtTime = useCallback((t: number) => {
+  // Every call moves the cars on the map; `settled` also brings the panels to the same moment.
+  const sampleAtTime = useCallback((t: number, settled = true) => {
+    const show = (frame: LiveFrame) => {
+      live.publish(frame, settled);
+      if (settled) setSamplesByDriver(frame.samples);
+    };
     const cont = contRef.current;
     if (cont && t > cont.handoff_time_sec) {
       const snap = sampleContinuationAtTime(cont, trackRef.current, t);
-      setSamplesByDriver(snap.samplesByDriver);
-      setTrailsByDriver(snap.trailsByDriver);
-      setContDriverStates(snap.driverStateMap);
-      setContFlag(snap.activeFlag);
-      setContLapOverride(snap.activeLap);
+      show({ samples: snap.samplesByDriver, trails: snap.trailsByDriver });
       setPositionsPending(false);
+      if (settled) {
+        setContDriverStates(snap.driverStateMap);
+        setContFlag(snap.activeFlag);
+        setContLapOverride(snap.activeLap);
+      }
       return;
     }
-    setContDriverStates(null);
-    setContFlag(null);
-    setContLapOverride(null);
+    if (settled) {
+      setContDriverStates(null);
+      setContFlag(null);
+      setContLapOverride(null);
+    }
 
     // Keep the last known picture until the right window has arrived.
     if (!telemetry.covers(t)) {
@@ -257,8 +268,7 @@ export default function HomePage() {
     setPositionsPending(false);
 
     const out: Record<string, TelemetrySample> = {};
-    const trails: Record<string, Array<{ x: number; y: number; throttle: number; brake: number }>> =
-      {};
+    const trails: Record<string, TrailPoint[]> = {};
     for (const [drv, arr] of telemetry.samples.entries()) {
       if (arr.length === 0) continue;
       let lo = 0;
@@ -291,9 +301,8 @@ export default function HomePage() {
         brake: pt.brake,
       }));
     }
-    setSamplesByDriver(out);
-    setTrailsByDriver(trails);
-  }, [telemetry]);
+    show({ samples: out, trails });
+  }, [telemetry, live]);
 
   const handleSeek = useCallback(
     async (target: number) => {
@@ -317,7 +326,7 @@ export default function HomePage() {
     setRaceError(null);
     telemetry.reset(raceId);
     setSamplesByDriver({});
-    setTrailsByDriver({});
+    live.publish({ samples: {}, trails: {} }, true);
 
     Promise.all([
       f1Api.getMeta(raceId),
@@ -364,7 +373,7 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, [urlReady, raceId, reloadKey, telemetry, handleSeek, setSelectedDriver]);
+  }, [urlReady, raceId, reloadKey, telemetry, live, handleSeek, setSelectedDriver]);
 
   // Leaving a simulated continuation puts the measured cars back on the map.
   useEffect(() => {
@@ -530,6 +539,7 @@ export default function HomePage() {
     if (!isPlaying || !windowInfo || activeTab !== "tracker" || raceCenterMode !== "replay") return;
     let rafId = 0;
     let lastTs = performance.now();
+    let lastPanelTs = 0;
 
     const tick = (now: number) => {
       const dtSec = Math.min(0.1, (now - lastTs) / 1000);
@@ -551,8 +561,12 @@ export default function HomePage() {
         nextT = windowInfo.race_start_sec;
       }
       timeRef.current = nextT;
-      setDisplayTimeSec(nextT);
-      sampleAtTime(nextT);
+      const settled = now - lastPanelTs >= PANEL_INTERVAL_MS;
+      if (settled) {
+        lastPanelTs = now;
+        setDisplayTimeSec(nextT);
+      }
+      sampleAtTime(nextT, settled);
 
       if (!cont || nextT <= cont.handoff_time_sec) {
         telemetry.ensure(nextT, lookaheadFor(playbackSpeed), chunkFor(playbackSpeed));
@@ -564,7 +578,12 @@ export default function HomePage() {
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      // Stopped between two panel updates: bring the panels to where the cars are.
+      setDisplayTimeSec(timeRef.current);
+      sampleAtTime(timeRef.current);
+    };
   }, [isPlaying, playbackSpeed, windowInfo, activeTab, raceCenterMode, telemetry, sampleAtTime, setIsPlaying]);
 
   const lapStarts = useMemo(() => buildLapStarts(laps), [laps]);
@@ -737,7 +756,6 @@ export default function HomePage() {
   }, [weatherSamples, displayTimeSec]);
 
   const selectedDriverObj = drivers.find((d) => d.driver === selectedDriver);
-  const selectedSample = samplesByDriver[selectedDriver] || null;
   const selectedState = shownStates?.[selectedDriver];
   const selectedLife = selectedState?.tyre_life_pct;
   const radioState = useMemo<ContinuationDriverLapState | null>(
@@ -746,44 +764,11 @@ export default function HomePage() {
     [selectedState, selectedLife]
   );
 
-  // Live Pit Rejoin Ghost Marker predictor (walk back pitLoss/baseLap fraction along track)
-  const rejoinMarker = useMemo(() => {
-    if (!track || track.points.length < 10 || !selectedSample) return null;
-    const pts = track.points;
-    const n = pts.length;
-    let bestI = 0;
-    let bestD = Infinity;
-    for (let i = 0; i < n; i++) {
-      const d = Math.hypot(pts[i].norm_x - selectedSample.norm_x, pts[i].norm_y - selectedSample.norm_y);
-      if (d < bestD) {
-        bestD = d;
-        bestI = i;
-      }
-    }
-    const pitLoss = calibration?.pit_loss?.green_flag_loss_sec ?? 21.0;
-    const baseLap = calibration?.base_lap_time_sec ?? 82.0;
-    const fracBack = Math.min(0.45, Math.max(0.12, pitLoss / Math.max(55, baseLap)));
-    const rejoinI = (bestI - Math.round(fracBack * n) + n) % n;
-    const rx = pts[rejoinI].norm_x;
-    const ry = pts[rejoinI].norm_y;
-
-    let nearestRival: string | null = null;
-    let nearestDist = 0.085;
-    for (const [drv, s] of Object.entries(samplesByDriver)) {
-      if (drv === selectedDriver) continue;
-      const d = Math.hypot(s.norm_x - rx, s.norm_y - ry);
-      if (d < nearestDist) {
-        nearestDist = d;
-        nearestRival = drv;
-      }
-    }
-    return {
-      norm_x: rx,
-      norm_y: ry,
-      isCleanAir: nearestRival === null,
-      nearestRival,
-    };
-  }, [track, selectedSample, samplesByDriver, selectedDriver, calibration]);
+  // For the radio line; the map works out its own marker on every frame.
+  const rejoinMarker = useMemo(
+    () => pitRejoin(track, samplesByDriver, selectedDriver, calibration),
+    [track, samplesByDriver, selectedDriver, calibration]
+  );
 
   // Quietly keep the odds current. Runs at most once per lap; a failure is retried on the next.
   useEffect(() => {
@@ -857,13 +842,13 @@ export default function HomePage() {
             <p className="text-sm text-slate-300">
               {isRaceMissing
                 ? pick(
-                    "Yarış verisi indirilmemiş. Sezonlar sekmesinden bir yarış indir ya da Apex klasöründe BASLAT.bat dosyasını çalıştır.",
-                    "The race data has not been downloaded. Download a race from the Seasons tab, or run BASLAT.bat in the Apex folder."
+                    "Yarış verisi indirilmemiş. Sezonlar sekmesinden bir yarış indir ya da Apex klasöründe START.bat dosyasını çalıştır.",
+                    "The race data has not been downloaded. Download a race from the Seasons tab, or run START.bat in the Apex folder."
                   )
                 : bootError
                   ? pick(
-                      "API penceresi kapalı olabilir. BASLAT.bat dosyasını yeniden çalıştır.",
-                      "The API window may be closed. Run BASLAT.bat again."
+                      "API penceresi kapalı olabilir. START.bat dosyasını yeniden çalıştır.",
+                      "The API window may be closed. Run START.bat again."
                     )
                   : pick("Tekrar denemek sorunu çözebilir.", "Trying again may fix it.")}
             </p>
@@ -916,7 +901,7 @@ export default function HomePage() {
               <RadialTelemetryGauge
                 compact={gameRunning}
                 driver={selectedDriverObj}
-                sample={selectedSample}
+                live={live}
                 laps={laps}
                 stints={stints}
                 pits={visiblePits}
@@ -931,8 +916,8 @@ export default function HomePage() {
                   track={track}
                   drivers={drivers}
                   positions={shownPositions}
-                  samplesByDriver={samplesByDriver}
-                  trailsByDriver={trailsByDriver}
+                  live={live}
+                  calibration={calibration}
                   pits={gameRunning ? visiblePits : mergedPits}
                   weather={activeWeather}
                   currentLap={currentLap}
@@ -943,7 +928,6 @@ export default function HomePage() {
                   continuationFlagCause={activeFlagCause}
                   isSimContinuationActive={contDriverStates != null}
                   positionsPending={positionsPending || !raceReady}
-                  rejoinMarker={rejoinMarker}
                 />
                 <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-10 hidden lg:block">
                   <PitWallRadioBar

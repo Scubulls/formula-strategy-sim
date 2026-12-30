@@ -9,7 +9,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useRaceStore } from "@/store/useRaceStore";
@@ -38,7 +38,7 @@ const PRESETS: Record<ProviderKind, { url: string; model: string; hintTr: string
   },
 };
 
-export function SettingsModal() {
+export const SettingsModal = memo(function SettingsModal() {
   const { settingsOpen, setSettingsOpen, bumpAiHealthVersion } = useRaceStore();
   const { isEn, pick } = useI18n();
   const [provider, setProvider] = useState<ProviderKind>("ollama");
@@ -332,4 +332,4 @@ export function SettingsModal() {
       </div>
     </div>
   );
-}
+});
