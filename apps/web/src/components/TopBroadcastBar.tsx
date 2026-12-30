@@ -18,6 +18,8 @@ import {
 import { memo, useEffect, useMemo, useState } from "react";
 import { f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { ImportProgress } from "@/components/ImportProgress";
+import { openF1ErrorText } from "@/lib/openf1Error";
 import { importRace, openImportedRace } from "@/lib/raceImport";
 import { useRaceStore, type AppTab } from "@/store/useRaceStore";
 import type { CatalogCalendarRace, OllamaHealth, SessionMeta } from "@/types/api";
@@ -56,17 +58,8 @@ export const TopBroadcastBar = memo(function TopBroadcastBar({ races, aiHealth }
   const currentRace = races.find((r) => r.race_id === raceId);
   const [selectedYear, setSelectedYear] = useState<number>(currentRace?.year ?? 2022);
   const [calendarRaces, setCalendarRaces] = useState<CatalogCalendarRace[]>([]);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [openF1Closed, setOpenF1Closed] = useState(false);
   const importing = importState?.phase === "running";
-  const importStartedAt = importState?.phase === "running" ? importState.startedAt : null;
-
-  useEffect(() => {
-    if (importStartedAt == null) return;
-    const tick = () => setElapsedSec(Math.floor((Date.now() - importStartedAt) / 1000));
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [importStartedAt]);
 
   useEffect(() => {
     if (currentRace && currentRace.year !== selectedYear) {
@@ -79,7 +72,9 @@ export const TopBroadcastBar = memo(function TopBroadcastBar({ races, aiHealth }
     f1Api
       .getCatalogCalendar(selectedYear)
       .then((res) => {
-        if (active) setCalendarRaces(res.races);
+        if (!active) return;
+        setCalendarRaces(res.races);
+        setOpenF1Closed(res.openf1_error === "openf1_restricted");
       })
       .catch(() => {
         if (active) setCalendarRaces([]);
@@ -204,6 +199,11 @@ export const TopBroadcastBar = memo(function TopBroadcastBar({ races, aiHealth }
                 ))}
               </optgroup>
             )}
+            {openF1Closed && (
+              <option value="" disabled className="bg-[#131722] text-slate-300">
+                {pick("İndirme kapalı: canlı seans", "Downloads closed: live session")}
+              </option>
+            )}
           </select>
           {importing ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-2 text-white" />
@@ -316,19 +316,15 @@ export const TopBroadcastBar = memo(function TopBroadcastBar({ races, aiHealth }
 
       {importState && (
         <div
-          role={importState.phase === "failed" ? "alert" : "status"}
+          role={importState.phase === "failed" ? "alert" : importState.phase === "ready" ? "status" : undefined}
           className="flex items-center gap-2 px-3 sm:px-4 py-1.5 bg-[#0F131C] border-t border-white/10 text-xs text-slate-100"
         >
           {importState.phase === "running" && (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
-              <span className="min-w-0 truncate">
-                {pick(`${importState.label} OpenF1'den indiriliyor`, `Downloading ${importState.label} from OpenF1`)}
-              </span>
-              <span className="font-mono f1-tabular text-slate-400 shrink-0" aria-hidden="true">
-                {elapsedSec} {pick("sn", "s")}
-              </span>
-            </>
+            <ImportProgress
+              label={importState.label}
+              progress={importState.progress}
+              elapsedSec={importState.elapsedSec}
+            />
           )}
           {importState.phase === "ready" && (
             <>
@@ -349,7 +345,7 @@ export const TopBroadcastBar = memo(function TopBroadcastBar({ races, aiHealth }
               <strong className="text-red-300">
                 {pick(`${importState.label} indirilemedi.`, `Could not download ${importState.label}.`)}
               </strong>{" "}
-              {importState.reason}
+              {openF1ErrorText(importState.problem, pick)}
             </span>
           )}
           {importState.phase !== "running" && (

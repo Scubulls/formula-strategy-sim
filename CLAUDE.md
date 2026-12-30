@@ -63,6 +63,7 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 - `lib/useTelemetryBuffer.ts`: replay buffer; the most recently requested moment wins, answers for an old race are dropped
 - `lib/liveFrame.ts`: the cars at the exact moment, outside React. The map draws from it on every frame and the speed dial about 30 times a second;
   all other panels follow through page state every 100 ms (`PANEL_INTERVAL_MS` in `page.tsx`). Do not put per-frame values back into page state
+- `lib/openf1Error.ts`: a sentence in both languages for each OpenF1 error code of the API. `components/ImportProgress.tsx`: import step, percentage and time left
 - `lib/urlState.ts`: race, tab, driver and lap in the address bar
 - `components/RaceStoryView.tsx` + `charts/`: Story. `charts/StrategyVerdict.tsx`: strategy verdict card
 - `components/GamePanel.tsx`, `lib/gameMode.ts`, `lib/gameSession.ts`: Game Mode. `lib/gameSave.ts`: reopens the game after a page reload (`sessionStorage`)
@@ -74,15 +75,14 @@ uv run --no-sync --python 3.12 python scripts/measure_engine.py measure --years 
 - When a simulation takes over, cars that have not yet crossed the line are missing from the map until they do, up to about a lap (`continuationReplay.ts`)
 - What-if has no upper limit on tyre wear: a Soft plan without stops loses more than 900 seconds
 - Throttle, brake and gear are approximate at estimated positions; Battle compares only laps with real telemetry
-- Imports show no progress; during a live session OpenF1 requires a paid account, and the interface does not say so
+- OpenF1 closes free access while an F1 session is live. The app says so (HTTP 401/403 → `openf1_restricted`), but this was only tried with a simulated refusal, never during a real session
 - `npm audit`: 2 findings in postcss, which comes through Next
 - During safety car laps the battery does not charge and no fuel is saved (a game simplification)
 - Not tried: use on a real phone (only checked at a 375x812 browser size), `START.bat` on a computer with nothing installed
 
 ## Next up
-1. Import progress and a live session message
-2. When races of a new season arrive, test the engine with `scripts/measure_engine.py` without touching its settings
-3. Local AI (Gemma/Qwen, Unsloth) connection: the user deliberately left this for LAST.
+1. When races of a new season arrive, test the engine with `scripts/measure_engine.py` without touching its settings
+2. Local AI (Gemma/Qwen, Unsloth) connection: the user deliberately left this for LAST.
    When starting, check the use of `delta_vs_actual_sec` in `orchestrator.py` and the new error codes
 
 Git: private repository `Scubulls/f1-strategy-sim`. Every push needs the user's approval.

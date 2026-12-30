@@ -7,10 +7,12 @@ import json
 import time
 import uuid
 from collections import Counter
+from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -36,10 +38,13 @@ from f1_data_pipeline import (
     SUPPORTED_SEASONS,
     DestructorsLedgerStore,
     GitHubDatasetStore,
+    IngestProgress,
     OpenF1Client,
+    OpenF1RestrictedError,
     PipelineSettings,
     RaceCalibration,
     RaceStore,
+    SessionDataMissingError,
     SessionMeta,
     calibrate_as_of,
     get_race_weather_radar,
@@ -90,6 +95,25 @@ class DestructorsUpdate(BaseModel):
     budget_cap_usd: float | None = None
     parts: list[DestructorsPart] | None = None
     incidents: list[DestructorsIncident] | None = None
+
+
+def _openf1_error_code(exc: BaseException) -> str:
+    """What went wrong with OpenF1; the web app has a sentence for each code."""
+    if isinstance(exc, OpenF1RestrictedError):
+        return "openf1_restricted"
+    if isinstance(exc, SessionDataMissingError):
+        return "openf1_no_data"
+    if isinstance(exc, (httpx.HTTPError, TimeoutError)):
+        return "openf1_unavailable"
+    return "internal"
+
+
+def _openf1_http_error(exc: Exception) -> HTTPException:
+    code = _openf1_error_code(exc)
+    return HTTPException(
+        status_code=503 if code == "openf1_restricted" else 502,
+        detail={"code": code, "message": str(exc)},
+    )
 
 
 def _parse_race_day(race_date: str) -> date | None:
@@ -161,11 +185,12 @@ def create_app(
     ingest_jobs: dict[str, dict[str, Any]] = {}
     # OpenF1 only enriches the calendar, so a slow or offline API must not block it.
     of1_calendar_tasks: dict[int, asyncio.Task[list[dict[str, Any]]]] = {}
-    of1_calendar_retry_at: dict[int, float] = {}
+    of1_calendar_failed: dict[int, tuple[float, BaseException]] = {}  # retry time, reason
 
     async def _openf1_race_sessions(year: int) -> list[dict[str, Any]]:
-        if time.monotonic() < of1_calendar_retry_at.get(year, 0.0):
-            return []
+        retry_at, reason = of1_calendar_failed.get(year, (0.0, None))
+        if reason is not None and time.monotonic() < retry_at:
+            raise reason
         task = of1_calendar_tasks.get(year)
         if task is None:
             task = asyncio.create_task(of1_client.get_sessions(year=year, session_type="Race"))
@@ -173,8 +198,9 @@ def create_app(
 
             def _done(finished: asyncio.Task[list[dict[str, Any]]]) -> None:
                 of1_calendar_tasks.pop(year, None)
-                if finished.cancelled() or finished.exception() is not None:
-                    of1_calendar_retry_at[year] = time.monotonic() + 60.0
+                reason = None if finished.cancelled() else finished.exception()
+                if reason is not None:
+                    of1_calendar_failed[year] = (time.monotonic() + 60.0, reason)
 
             task.add_done_callback(_done)
         # shield: on timeout the request keeps running and fills the client cache for next time.
@@ -273,6 +299,7 @@ def create_app(
         # Match OpenF1 session keys opportunistically if year >= 2023
         openf1_by_country: dict[str, set[int]] = {}
         openf1_by_date: dict[date, int] = {}
+        openf1_error: str | None = None
         if year >= 2023:
             try:
                 of1_rows = await _openf1_race_sessions(year)
@@ -287,8 +314,8 @@ def create_app(
                     if row.get("date_start") and row.get("session_name", "Race") == "Race":
                         day = datetime.fromisoformat(str(row["date_start"])).date()
                         openf1_by_date[day] = key
-            except Exception:
-                pass
+            except Exception as exc:
+                openf1_error = _openf1_error_code(exc)
 
         for item in items:
             cty_l = item["country"].strip().lower()
@@ -303,7 +330,12 @@ def create_app(
                 str(item.get("race_date") or ""), cty_l, openf1_by_date, openf1_by_country
             )
 
-        return {"year": year, "source": "toUpperCase78/formula1-datasets", "races": items}
+        return {
+            "year": year,
+            "source": "toUpperCase78/formula1-datasets",
+            "races": items,
+            "openf1_error": openf1_error,
+        }
 
     @app.get("/api/v1/catalog/{year}/standings")
     def get_catalog_standings(year: int) -> dict[str, Any]:
@@ -423,7 +455,7 @@ def create_app(
             )
             return {"sessions": rows_sorted}
         except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"OpenF1 error: {exc}") from exc
+            raise _openf1_http_error(exc) from exc
 
     @app.get("/api/v1/live/snapshot")
     async def get_live_snapshot(
@@ -436,7 +468,7 @@ def create_app(
             _raise_404(exc)
             raise
         except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"OpenF1 live error: {exc}") from exc
+            raise _openf1_http_error(exc) from exc
 
     @app.get("/api/v1/live/stream")
     async def stream_live_timing(
@@ -451,7 +483,7 @@ def create_app(
                     snap = await live_service.get_snapshot(parsed)
                     yield f"data: {json.dumps(snap)}\n\n"
                 except Exception as exc:
-                    err_payload = json.dumps({"error": str(exc)})
+                    err_payload = json.dumps({"code": _openf1_error_code(exc), "error": str(exc)})
                     yield f"event: stream_error\ndata: {err_payload}\n\n"
                 await asyncio.sleep(interval)
 
@@ -473,19 +505,36 @@ def create_app(
         try:
             return await live_service.get_driver_telemetry(session_key, driver_number)
         except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"OpenF1 telemetry error: {exc}") from exc
+            raise _openf1_http_error(exc) from exc
 
     # --- On-Demand OpenF1 Ingestion ---
+    def _job_view(job: dict[str, Any]) -> dict[str, Any]:
+        view = {k: v for k, v in job.items() if k != "started_at"}
+        view["elapsed_sec"] = round(time.monotonic() - job["started_at"], 1)
+        return view
+
     @app.post("/api/v1/races/ingest-openf1")
     async def start_openf1_ingest(req: IngestOpenF1Request) -> dict[str, Any]:
+        # Asked again, for example after a page reload: follow the import already running
+        for running in ingest_jobs.values():
+            if running["status"] == "running" and running["session_key"] == req.session_key:
+                return _job_view(running)
+
         job_id = str(uuid.uuid4())[:8]
-        ingest_jobs[job_id] = {
+        job: dict[str, Any] = {
             "job_id": job_id,
             "session_key": req.session_key,
             "status": "running",
             "race_id": None,
             "error": None,
+            "error_code": None,
+            "progress": None,
+            "started_at": time.monotonic(),
         }
+        ingest_jobs[job_id] = job
+
+        def _on_progress(progress: IngestProgress) -> None:
+            job["progress"] = asdict(progress)
 
         async def _bg_job() -> None:
             try:
@@ -495,22 +544,24 @@ def create_app(
                     settings=cfg,
                     client=of1_client,
                     telemetry_window_minutes=req.telemetry_window_minutes,
+                    on_progress=_on_progress,
                 )
-                ingest_jobs[job_id]["status"] = "completed"
-                ingest_jobs[job_id]["race_id"] = out_dir.name
+                job["race_id"] = out_dir.name
+                job["status"] = "completed"
             except Exception as exc:
-                ingest_jobs[job_id]["status"] = "failed"
-                ingest_jobs[job_id]["error"] = str(exc)
+                job["error"] = str(exc)
+                job["error_code"] = _openf1_error_code(exc)
+                job["status"] = "failed"
 
         asyncio.create_task(_bg_job())
-        return ingest_jobs[job_id]
+        return _job_view(job)
 
     @app.get("/api/v1/races/ingest-status/{job_id}")
     def get_openf1_ingest_status(job_id: str) -> dict[str, Any]:
         job = ingest_jobs.get(job_id)
         if not job:
             raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
-        return job
+        return _job_view(job)
 
     # --- Processed Race Store Endpoints ---
     @app.get("/api/v1/presets")

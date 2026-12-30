@@ -4,6 +4,7 @@ import { CheckCircle2, Download, Globe2, Loader2, Play, Trophy } from "lucide-re
 import { useEffect, useState } from "react";
 import { f1Api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { openF1ErrorText } from "@/lib/openf1Error";
 import { importRace } from "@/lib/raceImport";
 import { useRaceStore } from "@/store/useRaceStore";
 import type {
@@ -86,6 +87,7 @@ export function SeasonsCatalogView() {
     "circuits" | "drivers" | "constructors" | "qualifying" | "analytics" | "championship"
   >("circuits");
   const [calendar, setCalendar] = useState<CatalogCalendarRace[]>([]);
+  const [openF1Error, setOpenF1Error] = useState<string | null>(null);
   const [standings, setStandings] = useState<CatalogStandingsResponse | null>(null);
   const [quali, setQuali] = useState<QualifyingResponse | null>(null);
   const [qualiTrack, setQualiTrack] = useState<string>("");
@@ -114,6 +116,7 @@ export function SeasonsCatalogView() {
       .then(([calResp, stResp]) => {
         if (active) {
           setCalendar(calResp.races);
+          setOpenF1Error(calResp.openf1_error ?? null);
           // A finished season has nothing left to race.
           const left = Math.min(15, calResp.races.filter((r) => !r.winner).length);
           setRemRaces(left);
@@ -283,6 +286,14 @@ export function SeasonsCatalogView() {
         </div>
       ) : (
         <>
+          {subTab === "circuits" && openF1Error && (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100"
+            >
+              {openF1ErrorText({ code: openF1Error, message: "" }, pick)}
+            </div>
+          )}
           {subTab === "circuits" && (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {calendar.map((race) => (
@@ -355,10 +366,12 @@ export function SeasonsCatalogView() {
                       </button>
                     ) : (
                       <div className="text-[10px] text-center text-slate-500 py-1.5 font-mono">
-                        {pick(
-                          "Tarihsel Sonuçlar Yüklü (Telemetri için FastF1 CLI)",
-                          "Historical Results Loaded (FastF1 CLI for Telemetry)"
-                        )}
+                        {openF1Error
+                          ? pick("Şu an indirilemiyor", "Cannot be downloaded right now")
+                          : pick(
+                              "Tarihsel Sonuçlar Yüklü (Telemetri için FastF1 CLI)",
+                              "Historical Results Loaded (FastF1 CLI for Telemetry)"
+                            )}
                       </div>
                     )}
                   </div>

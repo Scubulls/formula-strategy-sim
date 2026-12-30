@@ -8,12 +8,18 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from f1_api.main import create_app
-from f1_data_pipeline import PipelineSettings, openf1_ingester
+from f1_data_pipeline import (
+    IngestProgress,
+    OpenF1RestrictedError,
+    PipelineSettings,
+    openf1_ingester,
+)
 
 T0 = datetime(2026, 3, 8, 4, 0, tzinfo=UTC)
 LAP_SEC = 80.0
@@ -102,6 +108,44 @@ def test_failed_driver_telemetry_is_retried(
     telemetry = pd.read_parquet(out_dir / "telemetry.parquet")
     assert set(telemetry["driver"]) == {"NOR", "LEC"}
     assert "LEC (pass 1/3)" in caplog.text
+
+
+def test_progress_only_moves_forward_and_ends_full(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(openf1_ingester, "TELEMETRY_RETRY_WAIT_SEC", 0.0)
+    steps: list[IngestProgress] = []
+    asyncio.run(
+        openf1_ingester.ingest_openf1_session(
+            1,
+            settings=PipelineSettings(data_dir=tmp_path),
+            client=FlakyOpenF1(),
+            on_progress=steps.append,
+        )
+    )
+    done = [s.done for s in steps]
+    assert done == sorted(done)
+    assert [s.stage for s in steps if s.stage != "tables"] == ["telemetry"] * 3 + ["saving"]
+    # The failed car counts once, when its second attempt succeeds
+    assert (steps[-1].done, steps[-1].total) == (14, 14)
+    assert (steps[-1].cars_done, steps[-1].cars_total) == (2, 2)
+
+
+def test_import_stops_when_openf1_closes_during_it(tmp_path: Path) -> None:
+    class ClosesDuringTelemetry(FlakyOpenF1):
+        async def get_car_data(self, *_: Any, **__: Any) -> list[dict[str, Any]]:
+            request = httpx.Request("GET", "https://api.openf1.org/v1/car_data")
+            raise OpenF1RestrictedError(
+                "closed", request=request, response=httpx.Response(401, request=request)
+            )
+
+    with pytest.raises(OpenF1RestrictedError):
+        asyncio.run(
+            openf1_ingester.ingest_openf1_session(
+                1, settings=PipelineSettings(data_dir=tmp_path), client=ClosesDuringTelemetry()
+            )
+        )
+    assert not list(tmp_path.iterdir())  # no race without cars is left behind
 
 
 def test_grid_and_lap_positions_follow_the_race(tmp_path: Path) -> None:

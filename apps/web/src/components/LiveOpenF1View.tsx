@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { compoundColor, compoundLetter, f1Api, formatLapTime, formatSectorTime } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { openF1ErrorText, openF1Problem, type OpenF1Problem } from "@/lib/openf1Error";
 import { importRace } from "@/lib/raceImport";
 import { useRaceStore } from "@/store/useRaceStore";
 import type { LiveSnapshot, OpenF1SessionSummary } from "@/types/api";
@@ -41,7 +42,7 @@ export function LiveOpenF1View() {
   const [snapshot, setSnapshot] = useState<LiveSnapshot | null>(null);
   const [streaming, setStreaming] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<OpenF1Problem | null>(null);
   const esRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
@@ -70,7 +71,7 @@ export function LiveOpenF1View() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "OpenF1 unavailable");
+          setError(openF1Problem(err));
           setLoading(false);
         }
       });
@@ -90,6 +91,20 @@ export function LiveOpenF1View() {
           // ignore malformed tick
         }
       };
+      // The API reached us but OpenF1 did not answer it; the last good snapshot stays on screen
+      es.addEventListener("stream_error", (ev) => {
+        if (cancelled) return;
+        try {
+          const { code, error: message } = JSON.parse((ev as MessageEvent<string>).data) as {
+            code?: string;
+            error?: string;
+          };
+          setError({ code: code ?? null, message: message ?? "" });
+          setLoading(false);
+        } catch {
+          // ignore malformed tick
+        }
+      });
       es.onerror = () => {
         // Keep last good snapshot; SSE will retry automatically
       };
@@ -182,7 +197,13 @@ export function LiveOpenF1View() {
           <button
             type="button"
             onClick={() =>
-              f1Api.getLiveSnapshot(selectedKey).then((s) => setSnapshot(s)).catch(() => null)
+              f1Api
+                .getLiveSnapshot(selectedKey)
+                .then((s) => {
+                  setSnapshot(s);
+                  setError(null);
+                })
+                .catch((err) => setError(openF1Problem(err)))
             }
             className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-200"
             title={pick("Anlık görüntüyü yenile", "Refresh snapshot")}
@@ -218,9 +239,17 @@ export function LiveOpenF1View() {
         </div>
       )}
 
-      {error && !snapshot && (
-        <div className="f1-glass-panel rounded-xl p-6 border-red-500/40 text-red-300 text-sm">
-          {error}
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-100"
+        >
+          {openF1ErrorText(error, pick)}
+          {snapshot && (
+            <span className="block mt-1 text-xs text-amber-200/80">
+              {pick("Aşağıdaki tablo son alınan veridir.", "The table below is the last data received.")}
+            </span>
+          )}
         </div>
       )}
 

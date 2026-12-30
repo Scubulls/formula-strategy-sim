@@ -1,7 +1,13 @@
 "use client";
 
 import { create } from "zustand";
-import type { ContinuationRequest, ContinuationResponse, SimulationResponse } from "@/types/api";
+import type { OpenF1Problem } from "@/lib/openf1Error";
+import type {
+  ContinuationRequest,
+  ContinuationResponse,
+  IngestProgress,
+  SimulationResponse,
+} from "@/types/api";
 
 export type AppTab = "tracker" | "story" | "battle" | "strategy" | "seasons" | "destructors" | "validation";
 export type RaceCenterMode = "replay" | "live";
@@ -14,9 +20,15 @@ export interface GameSession {
 }
 
 export type ImportState =
-  | { phase: "running"; label: string; sessionKey: number; startedAt: number }
+  | {
+      phase: "running";
+      label: string;
+      sessionKey: number;
+      progress: IngestProgress | null;
+      elapsedSec: number;
+    }
   | { phase: "ready"; label: string; raceId: string }
-  | { phase: "failed"; label: string; reason: string };
+  | { phase: "failed"; label: string; problem: OpenF1Problem };
 
 interface RaceUIState {
   raceId: string;

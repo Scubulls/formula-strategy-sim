@@ -20,7 +20,7 @@ It supports both **English (`EN`)** and **Turkish (`TR`)** across the entire web
 - **60 FPS HTML5 Canvas Track Map** with real circuit rotation, inferred DRS zones, dashed pit lane (`PIT IN / BOX / EXIT`), deduplicated corner numbers, and smooth collision-free driver tags (`Smart / All / Minimal`).
 - **Live Pit Rejoin Ghost Marker:** Projects in real time where the selected driver would rejoin on track after pitting (`CLEAN AIR` vs. rival traffic).
 - **Automatic Pit Wall Radio + TTS:** Live race engineer callouts for SC/VSC, Red Flags, rain crossovers, and tyre cliffs — with optional browser voice readout (`en-US` / `tr-TR`).
-- **OpenF1 Live Stream (`LIVE OPENF1`):** Rate-limit-protected (`0.45s` pacing + `429` retry + TTL cache) Server-Sent Events timing tower, FIA mini-sectors, weather, race control, and playable team radio clips.
+- **OpenF1 Live Stream (`LIVE OPENF1`):** Rate-limit-protected (`0.45s` pacing + `429` retry + TTL cache) Server-Sent Events timing tower, FIA mini-sectors, weather, race control, and playable team radio clips. OpenF1 closes free access while a session is live; the app then says so and keeps working with downloaded races.
 
 ### 2. Real Historical Weather Radar (Open-Meteo ERA5 5×5 Grid + FIA Sensors)
 - Fetches real **5×5 spatial meteorological grids (~44 km × 44 km)** around 26 official F1 circuits for the exact race date from the **Open-Meteo ERA5 Historical Archive** (cached permanently per race in `weather_radar.json`).

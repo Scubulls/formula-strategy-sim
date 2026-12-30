@@ -13,6 +13,10 @@ import httpx
 OPENF1_BASE_URL = "https://api.openf1.org/v1"
 
 
+class OpenF1RestrictedError(httpx.HTTPStatusError):
+    """OpenF1 refused free access, which it does while a session is live. Retrying is pointless."""
+
+
 class OpenF1Client:
     """Async HTTP client wrapping OpenF1 v1 with shared rate limiting, retries, and TTL cache."""
 
@@ -91,6 +95,12 @@ class OpenF1Client:
                 if resp is not None and resp.status_code not in (429, 502, 503, 504):
                     if resp.status_code == 404:
                         return []
+                    if resp.status_code in (401, 403):
+                        raise OpenF1RestrictedError(
+                            f"OpenF1 returned HTTP {resp.status_code}: free access is closed",
+                            request=resp.request,
+                            response=resp,
+                        )
                     resp.raise_for_status()
                     payload = resp.json()
                     rows = payload if isinstance(payload, list) else []

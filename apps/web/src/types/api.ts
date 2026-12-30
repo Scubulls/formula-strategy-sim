@@ -676,12 +676,24 @@ export interface LiveSnapshot {
   team_radio: LiveTeamRadioClip[];
 }
 
+export interface IngestProgress {
+  stage: "tables" | "telemetry" | "saving";
+  /** Downloads finished and expected. */
+  done: number;
+  total: number;
+  cars_done: number;
+  cars_total: number;
+}
+
 export interface IngestJobStatus {
   job_id: string;
   session_key: number;
   status: "running" | "completed" | "failed";
   race_id: string | null;
   error: string | null;
+  error_code: string | null;
+  progress: IngestProgress | null;
+  elapsed_sec: number;
 }
 
 export interface WeatherRadarCenter {

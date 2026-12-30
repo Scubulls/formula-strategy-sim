@@ -192,7 +192,12 @@ export const f1Api = {
     }),
   getCatalogSeasons: () => fetchJson<CatalogSeasonsResponse>("/api/v1/catalog/seasons"),
   getCatalogCalendar: (year: number) =>
-    fetchJson<{ year: number; source: string; races: CatalogCalendarRace[] }>(
+    fetchJson<{
+      year: number;
+      source: string;
+      races: CatalogCalendarRace[];
+      openf1_error: string | null;
+    }>(
       `/api/v1/catalog/${year}/calendar`
     ),
   getCatalogStandings: (year: number) =>

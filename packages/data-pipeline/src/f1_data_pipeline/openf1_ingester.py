@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from bisect import bisect_right
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -15,7 +17,7 @@ import pandas as pd
 from f1_data_pipeline.calibration import calibrate_race
 from f1_data_pipeline.config import PipelineSettings, make_race_id
 from f1_data_pipeline.geometry import compute_track_bounds, normalize_xy
-from f1_data_pipeline.openf1_client import OpenF1Client
+from f1_data_pipeline.openf1_client import OpenF1Client, OpenF1RestrictedError
 from f1_data_pipeline.race_story import fill_statuses, reconcile_stops
 from f1_data_pipeline.schemas import SessionMeta
 from f1_data_pipeline.storage import RaceStore
@@ -26,6 +28,26 @@ logger = logging.getLogger(__name__)
 # A driver whose download fails (OpenF1 rate limits, timeouts) is retried after a pause.
 TELEMETRY_PASSES = 3
 TELEMETRY_RETRY_WAIT_SEC = 15.0
+
+# Downloads besides telemetry: nine tables and the reference lap
+TABLE_DOWNLOADS = 10
+TYPICAL_DRIVERS = 20
+
+
+class SessionDataMissingError(ValueError):
+    """OpenF1 does not have this session, or has no laps for it (yet)."""
+
+
+@dataclass(frozen=True)
+class IngestProgress:
+    """How far an import is. `done` and `total` count downloads; `total` is a guess until the
+    drivers are known. `cars_done` counts the cars whose telemetry has arrived."""
+
+    stage: str  # "tables", "telemetry" or "saving"
+    done: int
+    total: int
+    cars_done: int = 0
+    cars_total: int = 0
 
 
 def _parse_iso(ts: str | None) -> datetime | None:
@@ -249,14 +271,26 @@ async def ingest_openf1_session(
     settings: PipelineSettings | None = None,
     client: OpenF1Client | None = None,
     telemetry_window_minutes: int = 5,
+    on_progress: Callable[[IngestProgress], None] | None = None,
 ) -> Path:
     """Ingest any 2023–2026 OpenF1 race session into F1 Strategy Sim canonical Parquet + calibration."""
     cfg = settings or PipelineSettings()
     of1 = client or OpenF1Client(min_interval_sec=0.5)
+    with_telemetry = telemetry_window_minutes > 0
+    cars = TYPICAL_DRIVERS if with_telemetry else 0
+    done = 0
 
+    def _report(stage: str, downloads: int = 0, cars_done: int = 0) -> None:
+        nonlocal done
+        done += downloads
+        if on_progress is not None:
+            on_progress(IngestProgress(stage, done, TABLE_DOWNLOADS + 2 * cars, cars_done, cars))
+
+    _report("tables")
     sessions = await of1.get_sessions(session_key=session_key)
+    _report("tables", 1)
     if not sessions:
-        raise ValueError(f"OpenF1 session_key={session_key} not found.")
+        raise SessionDataMissingError(f"OpenF1 session_key={session_key} not found.")
     sess = sessions[0]
     year = int(sess.get("year") or 2024)
     country = str(sess.get("country_name") or sess.get("location") or f"session_{session_key}")
@@ -266,6 +300,7 @@ async def ingest_openf1_session(
     # Each needs its own id, otherwise one would overwrite the other.
     id_name = country
     year_races = await of1.get_sessions(year=year, session_type="Race")
+    _report("tables", 1)
     same_country = {
         s.get("session_key")
         for s in year_races
@@ -278,15 +313,24 @@ async def ingest_openf1_session(
     race_id = make_race_id(year, id_name, s_type)
 
     drivers_raw = await of1.get_drivers(session_key)
+    if with_telemetry and drivers_raw:
+        cars = len(drivers_raw)
+    _report("tables", 1)
     laps_raw = await of1.get_laps(session_key, ttl_sec=600.0)
+    _report("tables", 1)
     stints_raw = await of1.get_stints(session_key, ttl_sec=600.0)
+    _report("tables", 1)
     pit_raw = await of1.get_pit(session_key, ttl_sec=600.0)
+    _report("tables", 1)
     pos_raw = await of1.get_position(session_key, ttl_sec=600.0)
+    _report("tables", 1)
     weather_raw = await of1.get_weather(session_key, ttl_sec=600.0)
+    _report("tables", 1)
     rc_raw = await of1.get_race_control(session_key, ttl_sec=600.0)
+    _report("tables", 1)
 
     if not drivers_raw or not laps_raw:
-        raise ValueError(f"Insufficient drivers/laps returned for OpenF1 session_key={session_key}.")
+        raise SessionDataMissingError(f"Insufficient drivers/laps returned for OpenF1 session_key={session_key}.")
 
     # Determine session t0 from earliest lap date_start or session date_start
     lap_starts = [_parse_iso(r.get("date_start")) for r in laps_raw]
@@ -534,8 +578,9 @@ async def ingest_openf1_session(
                 corners_df = _infer_corners_from_curvature(track_df)
 
     # Fetch replay telemetry window for all active drivers
+    _report("telemetry" if bounds is not None and with_telemetry else "saving", 1)
     tel_frames: list[pd.DataFrame] = []
-    if bounds is not None and telemetry_window_minutes > 0:
+    if bounds is not None and with_telemetry:
         target_nums = [
             int(r["driver_number"])
             for _, r in drivers_df.sort_values(
@@ -546,6 +591,7 @@ async def ingest_openf1_session(
         win_end = t0_dt + timedelta(minutes=min(telemetry_window_minutes, 12))
         s_iso = _iso_utc(win_start)
         e_iso = _iso_utc(win_end)
+        cars_done = 0
         pending = target_nums
         for attempt in range(TELEMETRY_PASSES):
             failed: list[int] = []
@@ -567,6 +613,11 @@ async def ingest_openf1_session(
                     )
                     if not frame.empty:
                         tel_frames.append(frame)
+                    cars_done += 1
+                    _report("telemetry", 2, cars_done)
+                except OpenF1RestrictedError:
+                    # Every other car would fail too; saving now would leave a race without cars
+                    raise
                 except Exception as exc:
                     failed.append(dnum)
                     logger.warning(
@@ -581,6 +632,8 @@ async def ingest_openf1_session(
                 break
             if attempt + 1 < TELEMETRY_PASSES:
                 await asyncio.sleep(TELEMETRY_RETRY_WAIT_SEC)
+
+        _report("saving", 0, cars_done)
 
     telemetry_df = pd.concat(tel_frames, ignore_index=True) if tel_frames else pd.DataFrame()
     duration_sec = (
