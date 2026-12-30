@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "f1-sim-engine"
+version = "0.1.0"
+description = "Vectorized counterfactual race strategy, dirty-air/overtake simulator, Monte Carlo engine & backtest suite."
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "pydantic>=2.9",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "f1-data-pipeline",
+    "f1-ml-models",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/f1_sim_engine"]

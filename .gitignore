@@ -1,0 +1,39 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+
+# Environment & local secrets
+.env
+.env.local
+data/ai_settings.json
+
+# Data & caches
+.cache/
+data/processed/
+data/measure/
+data/catalog/
+data/destructors/
+*.parquet
+*.duckdb
+*.duckdb.wal
+
+# Node / Next.js
+node_modules/
+.next/
+*.tsbuildinfo
+out/
+coverage/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

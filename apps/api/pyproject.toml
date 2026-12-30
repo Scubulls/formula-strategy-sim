@@ -1,0 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "f1-api"
+version = "0.1.0"
+description = "FastAPI gateway serving F1 Strategy Sim Parquet/DuckDB datasets, simulation, ML backtest, and AI Engineer."
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "f1-data-pipeline",
+    "f1-sim-engine",
+    "f1-ml-models",
+    "f1-ai-engineer",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/f1_api"]

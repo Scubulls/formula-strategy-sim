@@ -1,0 +1,58 @@
+[project]
+name = "f1-strategy-sim-workspace"
+version = "0.1.0"
+description = "F1 Strategy Sim — Telemetry, Replay, Counterfactual Strategy Simulator & Local AI Race Engineer"
+requires-python = ">=3.11,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "httpx>=0.27",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.workspace]
+members = [
+    "packages/data-pipeline",
+    "packages/sim-engine",
+    "packages/ml-models",
+    "packages/ai-engineer",
+    "apps/api",
+]
+
+[tool.uv.sources]
+f1-data-pipeline = { workspace = true }
+f1-sim-engine = { workspace = true }
+f1-ml-models = { workspace = true }
+f1-ai-engineer = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [
+    "packages/data-pipeline/src",
+    "packages/sim-engine/src",
+    "packages/ml-models/src",
+    "packages/ai-engineer/src",
+    "apps/api/src",
+]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = [
+    "packages/data-pipeline/src",
+    "packages/sim-engine/src",
+    "packages/ml-models/src",
+    "packages/ai-engineer/src",
+    "apps/api/src",
+    "tests",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]

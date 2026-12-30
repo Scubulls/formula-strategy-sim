@@ -1,0 +1,48 @@
+/* F1 Strategy Sim — Broadcast Dark-Mode Design Tokens */
+
+:root {
+  /* Surfaces */
+  --f1-bg-canvas: #0b0e14;
+  --f1-bg-panel: rgba(19, 23, 34, 0.88);
+  --f1-bg-elevated: #191f2e;
+  --f1-border-subtle: rgba(255, 255, 255, 0.08);
+  --f1-border-strong: rgba(255, 255, 255, 0.16);
+
+  /* Brand & Status */
+  --f1-red: #e10600;
+  --f1-text-primary: #f8fafc;
+  --f1-text-secondary: #94a3b8;
+  --f1-text-muted: #64748b;
+
+  /* Official Mini-Sector Palette */
+  --f1-sector-purple: #a855f7;
+  --f1-sector-green: #22c55e;
+  --f1-sector-yellow: #eab308;
+
+  /* Telemetry Signals */
+  --f1-throttle: #0ea5e9;
+  --f1-brake: #ef4444;
+  --f1-drs-active: #10b981;
+
+  /* Pirelli Tyre Compounds */
+  --f1-tyre-soft: #ef4444;
+  --f1-tyre-medium: #eab308;
+  --f1-tyre-hard: #f1f5f9;
+  --f1-tyre-inter: #22c55e;
+  --f1-tyre-wet: #3b82f6;
+
+  /* Typography */
+  --f1-font-display: "Chakra Petch", "Titillium Web", system-ui, sans-serif;
+  --f1-font-mono: "JetBrains Mono", "Inter", ui-monospace, monospace;
+}
+
+.f1-tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.f1-glass-panel {
+  background: var(--f1-bg-panel);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--f1-border-subtle);
+}
